@@ -1,0 +1,241 @@
+# Ex Fake Player
+
+**English** | [简体中文](README_zh.md)
+
+A real fake-player testing framework for **Minecraft 1.20.1 Forge** dev environments (`runServer` / `runClient`). Spawn real `ServerPlayer` bots, drive them with human-like input (keys, GUIs, mining, vehicles), inspect their state (including Forge capabilities and JVM memory), export renders, and script everything.
+
+Package: `com.lisheng.exfakeplayer` · Mod ID: `exfakeplayer` · License: GPL-3.0
+
+---
+
+## What you get
+
+| Capability | Details |
+| --- | --- |
+| Real players, one or many | Real `ServerPlayer` joined through `PlayerList#placeNewPlayer` (fires Forge login events, has stats/advancements/capabilities) |
+| Key simulation | `key tap/press/hold/down/up` with duration, repeat count and interval; movement keys drive server physics, action keys inject real `Serverbound*Packet`s |
+| Vanilla GUI automation | Real `ServerboundContainerClickPacket`s through `AbstractContainerMenu#clicked`: all vanilla menus, 2x2/3x3 crafting, shift-move, swap, drop, drag (QUICK_CRAFT), cursor ops incl. click-outside (-999), recipe placement, anvil rename, book/sign text, beacon, villager trade, pick-item |
+| Block & entity interaction | Full block-breaking flow (START → progress → STOP like a real client), use-on, entity attack/interact/`interactAt`, item use (incl. holding), creative item slots with SNBT |
+| Death & respawn | `kill` then `respawn` via `PERFORM_RESPAWN` click path |
+| Vehicles | Mount/dismount boats & minecarts, boat driving (W/S throttle, A/D steering) through `ServerboundMoveVehiclePacket`, paddle & passenger input packets |
+| Rendering & export | Bots are synced to real clients; client-side off-screen render exports 5-view PNGs and OBJ+MTL+skin; **server scripts can request a connected client to render and return results** over a custom channel |
+| dump | Full state: `full/nbt/cap/mem/state/history` as JSON (+SNBT); capabilities are reflected from `CapabilityManager`; memory includes JVM heap/pools/GC and the player object field tree |
+| Scripting | Line-based DSL with variables (`set/calc/capture`, `${var}`, `${tick}`, `${rand:min:max}`), `loop N as i`, `waituntil` conditions with timeout, assertions, `/efp script run` |
+
+---
+
+## Requirements & build
+
+- JDK 17, ForgeGradle 6, Forge `1.20.1-47.3.0`
+- `org.gradle.java.home` is intentionally not pinned in this repository — point Gradle at a JDK 17 (e.g. add `org.gradle.java.home=<path-to-jdk17>` to `gradle.properties` locally).
+
+```bash
+./gradlew build          # -> build/libs/exfakeplayer-0.1.0.jar
+./gradlew runServer      # dev server
+./gradlew runClient      # dev client
+```
+
+Server prerequisites for testing: `run/eula.txt` with `eula=true`, `online-mode=false`, `spawn-protection=0`, `max-tick-time=-1`. RCON is convenient for headless automation — `_test/rcon.cjs` is a minimal client and `_test/run_selftest.sh` shows the whole loop.
+
+### One-command selftest
+
+```bash
+./gradlew runServer
+# in the server console:
+/efp selftest
+```
+
+Expected: `STATE: COMPLETED successes=39 failures=0` in `run/exfakeplayer/scripts/results/selftest_1.log`.
+
+---
+
+## Commands (`/exfakeplayer`, alias `/efp`)
+
+All commands require permission level 2. Fake-player names are tab-completed.
+
+```
+/efp spawn <name> [x y z]            spawn at position (default: command source position)
+/efp remove <name> | list | info <name> | pos <name>
+/efp diag <name>                     runtime diagnostics (tick/entity tracking/game mode counters)
+/efp menu <name> | recipecheck <name>
+
+/efp key <name> <tap|press|hold|down|up> <key> [times] [interval]
+    keys: forward/back/left/right/jump/sneak/sprint/attack/use/drop/drop_all/swap_offhand/swing
+/efp look <name> <yaw> <pitch> | lookat <name> <x y z> | move <name> <x y z>
+/efp mine <name> [x y z]             full breaking flow (crosshair target when omitted)
+/efp use <name> [holdTicks] | useon <name> <x y z> [face]
+/efp attack|interact <name> [entity] | interactat <name> [entity] [rx ry rz]
+/efp slot <name> <0-8> | drop <name> [all] | swap|swing <name>
+/efp chat <name> <message...> | cmd <name> <command...>
+
+/efp openmenu <name> <inventory|crafting> | openblock <name> <pos>
+/efp recipe <name> <recipeId> [shift]
+/efp click <name> <slot|find:item|-999> [mode]   (-999 = click outside: drop cursor)
+/efp drag <name> <slots e.g. 1,2,3 or 1-9> [left|right|middle]
+/efp find <name> <item> | close <name>
+/efp kill <name> | respawn <name>
+/efp gamemode <name> <survival|creative|adventure|spectator>
+/efp creative give <name> <itemId> [count] [snbt...]        (no OP needed)
+/efp creative set <name> <slot 1-45> <itemId> [count] [snbt...]   (air clears)
+/efp ride <name> [entity] | dismount <name>
+/efp dump <name> [full|nbt|cap|mem|state|history]
+/efp render <name> [views|obj] [size]    ask a connected runClient to render and return results
+/efp run <name> <action ...>             generic action channel (same syntax as scripts)
+/efp script run <file> [continue] | list | status | stop <runId>
+/efp selftest
+```
+
+Client-side command (executed on the client):
+
+```
+/efpclient render views <player> [size] [front,left,back,top,iso,...]
+/efpclient render obj <player>
+/efpclient render list
+```
+
+Output: `<client gameDir>/exfakeplayer/renders/<player>_<timestamp>/` (`front/left/back/top/iso.png`, or `model.obj` + `model.mtl` + `skin.png`).
+
+**Remote render loop**: with a real client online, `/efp render <bot>` (or script action `render`) sends a request over `exfakeplayer:main`; the client renders off-screen and returns the file list. Client automation:
+
+```bash
+EFP_CLIENT_AUTOJOIN=1 ./gradlew runClient                              # auto-connect after the main menu settles
+EFP_CLIENT_TEST_PLAYER=rendertarget ./gradlew runClient                # auto-connect, render, exit (CI)
+EFP_CLIENT_AUTOJOIN=1 EFP_CLIENT_TARGET="[::1]:25565" ./gradlew runClient
+```
+
+---
+
+## Java API
+
+```java
+ActionResult r = ExFakePlayerApi.spawn(server, "bot1", server.overworld(), new Vec3(0, 65, 0));
+ExFakePlayerApi.get(server, "bot1").ifPresent(bot -> {
+    bot.look(0, 0);
+    bot.holdKey(FakeKey.FORWARD, 40);
+    bot.execute("mine 10 63 5", result -> LOGGER.info("mine: {}", result.message()));
+    bot.dump("cap");
+});
+
+MinecraftForge.EVENT_BUS.addListener((FakePlayerActionEvent e) ->
+        LOGGER.info("{} -> {} = {}", e.getPlayerName(), e.getAction(), e.getActionResult()));
+```
+
+`execute()` accepts the same action syntax as commands/scripts.
+
+---
+
+## Script DSL
+
+Scripts live in `<serverDir>/exfakeplayer/scripts/*.exfp`; results are written to `scripts/results/<runId>.log`.
+
+```text
+despawn demo_bot
+spawn demo_bot at 2 200 2
+wait 20
+server gamemode survival demo_bot
+server fill 0 199 0 4 199 4 minecraft:stone
+demo_bot move 2.5 200 2.5
+demo_bot mine 2 200 0
+demo_bot assert block 2 200 0 minecraft:air
+demo_bot key hold forward 10
+
+# variables & expressions
+set acc 0
+loop 3 as i {
+    calc acc ${acc} + 2
+    demo_bot chat iter ${i}
+}
+assert var acc 6
+capture px demo_bot x
+capture pz demo_bot z
+demo_bot assert pos ${px} 200 ${pz} 0.5
+
+# conditional wait (polls every tick, default 600t timeout)
+demo_bot waituntil pos 10 64 10 1.0 timeout 200
+waituntil block 10 63 5 minecraft:stone timeout 100
+log tick=${tick} rand=${rand:1:100}
+```
+
+Statements:
+- Global: `spawn <name> [at x y z]`, `despawn`, `wait`, `say`, `log`, `stop`, `server <cmd>`, `assert block <x y z> <id>`, `assert var <name> <expected>` / `assert var <name> <op> <value>`
+- Variables: `set`, `calc` (arithmetic `+ - * / %`, parentheses), `capture <var> <player> <field>`
+  - capture fields: `x/y/z/yaw/pitch/health/food/xp/selectedslot/vehicle`, `slot:<item>`, `count:<item>`, `state:<snapshotKey>`, `pd:<persistentDataKey>`, `cap:<capabilityNameContains>.<field>` (getter first)
+  - substitution: `${name}` (undefined fails the script), `${tick}`, `${rand:min:max}`
+- Loops: `loop <count> [as <var>] { ... }`
+- Conditional wait: `waituntil <player> <condition...> [timeout <ticks>]`, `waituntil block <x y z> <id> [timeout]`, or `<player> waituntil <condition...>`
+- Player assertions: `assert alive|dead|held <item>|inv <item> [count]|slot <i> <item>|menuslot <i> <item>|cursor <empty|itemId>|menu <name>|health <op> <v>|pos <x y z> [tol]|block <x y z> <id>|cap <name>|riding [type]|notriding|chat <text...>`
+- Render actions (client must be online): `render [target] [views|obj] [size] [front,left,...]`
+- Fail policy: stop at first failure by default; `/efp script run <file> continue` to keep going.
+
+Examples: `examples/demo.exfp`, `examples/gui_advanced.exfp` (drag / cursor drop / interactAt), `examples/wait_until_demo/`, `examples/render_test.exfp`.
+
+---
+
+## dump output
+
+`/efp dump <name> full` writes to `<serverDir>/exfakeplayer/dumps/`:
+
+- `*_full.json` — identity (position/health/food/xp/mode/attributes/effects/inventory), NBT (`saveWithoutId`), state, menu snapshot, capabilities, memory, action history, simulated-client info; plus a `.snbt` file
+- `dump cap` — enumerates every capability registered in `CapabilityManager`, queries the player, serializes implementations (depth 6, cycle-safe)
+- `dump mem` — JVM heaps/pools/GC/threads/class loading/uptime and the player object field tree
+
+---
+
+## How it works
+
+1. **Join**: real `ServerPlayer` + real `Connection` + `PlayerList#placeNewPlayer`.
+2. **Simulated client**: an `EmbeddedChannel` injected into `Connection` captures all Clientbound packets and answers teleport confirmations; the connection is never ticked (no keepalive/floating kicks).
+3. **Action injection**: every action constructs the actual `Serverbound*Packet` and calls the public `ServerGamePacketListenerImpl` handlers.
+4. **Server physics**: `ServerPlayer#doTick` (normally driven by the connection tick) is driven each tick; movement input goes into `xxa/zza/jumping`, and the result is reported back via `ServerboundMovePlayerPacket.PosRot` through `handleMovePlayer` (landing/fall-damage path included).
+5. **Block breaking**: START packet, local progress accumulation, STOP packet at full progress — the server destroys the block in `handleBlockBreakAction`.
+6. **GUI**: real container clicks with correct stateId/carried; `openmenu crafting` temporarily places a crafting table (required by `CraftingMenu.stillValid`) and restores air on close; drag uses the QUICK_CRAFT start/add/end protocol.
+7. **Vehicles**: boat position is client-authoritative in vanilla; the framework simulates throttled steering and reports through `ServerboundMoveVehiclePacket`, maintaining the listener's `lastVehicle` tracking fields manually.
+8. **Creative slots**: real `ServerboundSetCreativeModeSlotPacket` (creative mode only), slots 1–45, full SNBT.
+9. **Remote render**: custom `SimpleChannel`; server keeps request/timeout table (20 s), client renders during the render stage and returns file paths.
+
+---
+
+## Real-mod integration examples
+
+`examples/yvanchuxiuzhen/` contains end-to-end tests against the **yvanchuxiuzhen** cultivation mod suite (dev environment):
+
+- `smoke.exfp` — capability init, `/yvanchu levelup` (jingjie 0→5, powerMax 0→500), daoshang persistentData, cultivation path switch, mini tribulation, spirit vein, dumps. **25/25 passed.**
+- `fabao_liandan.exfp` — bound-treasure ritual (`BoundTreasureManager.bindWithBlood` via reflection integration `fabaobind/fabaostatus`), Zhuang furnace GUI opening and herb insertion (`assert menuslot`). **25/25 passed.**
+- See `examples/yvanchuxiuzhen/README.md` for the one-time setup (devmod jar, `flatDir + fg.deobf` submod dependencies, RCON, `enableDaoshang`).
+
+Framework extras used there: `capture cap:...`, `capture pd:...`, `assert chat`, `assert menuslot`, `assert cursor`.
+
+---
+
+## Limitations
+
+- Render export requires a client in-game; server-only environments can still dump.
+- Offline servers show default skins (no Mojang texture properties).
+- `chat` uses the server broadcast path, skipping 1.20.1 secure-chat signature checks.
+- `openmenu crafting` places a temporary crafting table and removes it afterwards; `openblock <pos>` is fully real.
+- Boat driving is a simplified client-side physics model (server validates collisions/landing); minecarts follow server physics.
+- `creative set` uses InventoryMenu slot numbers (1–45) while script `assert slot <i>` uses inventory indices (hotbar 0–8, main 9–35, armor 36–39, offhand 40).
+- `Connection.channel` injection uses reflection in the dev environment and an AccessTransformer declaration for production jars.
+
+---
+
+## Repository layout
+
+```
+src/main/java/com/lisheng/exfakeplayer/
+├─ ExFakePlayerMod.java        mod entry (commands/tick/lifecycle)
+├─ api/                        public API (spawn/get/execute/ActionResult/events)
+├─ command/                    /efp command tree
+├─ server/                     manager, controller, simulated client, diagnostics
+│  ├─ action/                  keys, actions, mining, GUI, vehicles, scheduler, dispatcher
+│  ├─ dump/                    NBT/reflection/capability/memory dumping
+│  ├─ integration/             optional mod integrations (FabaoIntegration)
+│  └─ script/                  DSL parser/runner/manager
+└─ client/                     client commands, off-screen 5-view renderer, OBJ exporter
+examples/                      demo scripts + yvanchuxiuzhen integration
+_test/                         RCON test harness
+```
+
+## License
+
+GPL-3.0. See [LICENSE](LICENSE).

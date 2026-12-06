@@ -1,0 +1,81 @@
+plugins {
+    id 'eclipse'
+    id 'net.minecraftforge.gradle' version '[6.0.16,6.2)'
+}
+
+version = '0.1.0'
+group = 'com.lisheng.exfakeplayer'
+archivesBaseName = 'exfakeplayer'
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+minecraft {
+    mappings channel: 'official', version: '1.20.1'
+
+    accessTransformer = file('src/main/resources/META-INF/accesstransformer.cfg')
+
+    copyIdeResources = true
+
+    runs {
+        client {
+            // 客户端使用独立工作目录，避免与服务端共享 run/ 时日志/配置文件冲突
+            workingDirectory project.file('runClient')
+            property 'forge.logging.markers', 'REGISTRIES'
+            property 'forge.logging.console.level', 'debug'
+            // 客户端自动化：
+            //   EFP_CLIENT_TEST_PLAYER=<假玩家名>  -> 自动连接并渲染导出后退出（CI 用）
+            //   EFP_CLIENT_AUTOJOIN=1             -> 自动连接服务器但不自动渲染（用于服务端脚本远程渲染测试）
+            def clientTestPlayer = System.getenv('EFP_CLIENT_TEST_PLAYER')
+            def autoJoin = System.getenv('EFP_CLIENT_AUTOJOIN')
+            def clientTarget = System.getenv('EFP_CLIENT_TARGET') ?: '127.0.0.1:25565'
+            if (clientTestPlayer != null && !clientTestPlayer.isBlank()) {
+                property 'exfakeplayer.clienttest.player', clientTestPlayer
+                property 'exfakeplayer.clienttest.exit', 'true'
+                property 'exfakeplayer.clienttest.autoconnect', clientTarget
+            } else if (autoJoin != null && !autoJoin.isBlank()) {
+                property 'exfakeplayer.clienttest.autoconnect', clientTarget
+            }
+            mods {
+                exfakeplayer {
+                    source sourceSets.main
+                }
+            }
+        }
+
+        server {
+            workingDirectory project.file('run')
+            property 'forge.logging.markers', 'REGISTRIES'
+            property 'forge.logging.console.level', 'debug'
+            mods {
+                exfakeplayer {
+                    source sourceSets.main
+                }
+            }
+        }
+
+        configureEach {
+            property 'forge.enabledGameTestNamespaces', 'exfakeplayer'
+        }
+    }
+}
+
+dependencies {
+    minecraft 'net.minecraftforge:forge:1.20.1-47.3.0'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+jar {
+    manifest {
+        attributes([
+            "Specification-Title"     : "exfakeplayer",
+            "Specification-Vendor"    : "lisheng",
+            "Specification-Version"   : "1",
+            "Implementation-Title"    : project.name,
+            "Implementation-Version"  : project.version,
+            "Implementation-Vendor"   : "lisheng"
+        ])
+    }
+}

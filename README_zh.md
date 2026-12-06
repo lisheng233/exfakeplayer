@@ -1,0 +1,349 @@
+[English](README.md) | **简体中文**
+
+# Ex Fake Player
+
+**面向 1.20.1 Forge 开发环境（runServer / runClient）的真实假玩家测试框架。**
+
+包名：`com.lisheng.exfakeplayer` · Mod ID：`exfakeplayer`
+
+每个虚拟玩家都是一个**真实的 `ServerPlayer`**：通过 `PlayerList#placeNewPlayer` 完成完整登录流程，进入 `level.players()`、触发 `PlayerLoggedInEvent`、拥有 stats / advancements / capabilities 持久化，对其它模组而言与真人玩家无异。所有操作都通过真实的 Serverbound 数据包处理路径（`ServerGamePacketListenerImpl`）执行。
+
+---
+
+## 功能总览
+
+| 需求 | 实现 |
+| --- | --- |
+| 真实 player（一个或多个） | 真实 `ServerPlayer` + 模拟客户端连接；`/efp spawn` 可生成任意数量 |
+| 模拟人类按键（时长/次数/间隔） | `key tap/press/hold/down/up`，移动键驱动服务端物理，动作键注入数据包 |
+| 模拟 GUI 操作（原版） | 真实 `ServerboundContainerClickPacket` → `AbstractContainerMenu#clicked`，支持全部原版菜单槽位操作、2x2/3x3 合成、shift 移动、换位、丢弃、一键配方；另有按钮/重命名/书编辑/示牌/信标/交易/中键选取等文本与按钮类数据包 |
+| 创造模式物品栏 | `ServerboundSetCreativeModeSlotPacket`：无需 OP 精确设置槽位物品/数量/SNBT，自动槽位填充（`gamemode` 切换走 `changeGameModeForPlayer`） |
+| 载具交互 | 上/下船与矿车（`ServerboundInteractPacket` 骑乘 / 潜行下马），船驾驶模拟（W/S 加减速、A/D 转向）经 `ServerboundMoveVehiclePacket` 权威回传，`ServerboundPaddleBoatPacket` 划桨动画与 `ServerboundPlayerInputPacket` 乘客输入 |
+| 完整破坏方块流程 | START_DESTROY_BLOCK → 服务端进度 → 进度满发 STOP_DESTROY_BLOCK（与真实客户端一致） |
+| 方块/实体交互 | `useon`（右键方块）、`interact`（右键实体）、`attack`（攻击实体）、`use`（空手/长按使用物品） |
+| 死亡重生点击 | `kill` 死亡 → `respawn` 走 `PERFORM_RESPAWN` 点击路径 |
+| 真实渲染层/动作导出 | 假人走服务端实体同步，真人客户端可见；客户端 `/efpclient render views` 导出五视图 PNG、`render obj` 导出 OBJ+MTL+皮肤；**服务端脚本/命令可通过自定义网络通道请求已连接客户端执行导出并回传结果**（`/efp render`、脚本动作 `render`） |
+| dump 完整状态（含内存） | `/efp dump <name> full/nbt/cap/mem/state/history`，JSON（+SNBT），capability 反射枚举，JVM 内存与对象字段树 |
+| 脚本 | 行式 DSL（`run/exfakeplayer/scripts/*.exfp`），`/efp script run`，支持循环/等待/断言/服务器命令 |
+
+---
+
+## 构建与运行
+
+要求与你的其它 1.20.1 项目一致：JDK 17、ForgeGradle 6、Forge 1.20.1-47.3.0。
+
+```bash
+cd 1.20.1exfakeplayer
+
+# 构建 mod jar
+./gradlew build                     # 产物: build/libs/exfakeplayer-0.1.0.jar
+
+# 启动开发服务器 / 客户端
+./gradlew runServer
+./gradlew runClient
+```
+
+首次运行 `runServer` 前需要：
+- `run/eula.txt` 内容 `eula=true`
+- `run/server.properties` 建议 `online-mode=false`、`spawn-protection=0`
+- 测试框架自身推荐的服务器配置还包括：`max-tick-time=-1`（避免脚本卡顿触发 watchdog）
+
+> 便捷做法：仓库内 `_test/rcon.cjs` 是一个最小 RCON 客户端，`_test/run_selftest.sh` 演示了无头启动服务器 + 执行自测的完整流程（需要 `run/server.properties` 中 `enable-rcon=true`、`rcon.port=25575`、`rcon.password=efptest`）。
+
+### 一键自测
+
+```bash
+./gradlew runServer
+# 服务器内执行：
+/efp selftest
+```
+
+自测会：生成假玩家 → 放置平台与方块 → 完整挖掘并断言空气 → 按键移动 → 2x2 背包合成工作台并断言 → 脚本变量/表达式/循环变量/条件等待自校验 → 创造物品（含 SNBT）与套装甲 → 上船/划船/下船 → dump（full/cap/mem）→ 击杀 → 断言死亡 → 点击重生 → 断言存活。结果输出到 `run/exfakeplayer/scripts/results/selftest_1.log`，正常情况下 `STATE: COMPLETED successes=39 failures=0`。
+
+---
+
+## 命令参考（`/exfakeplayer`，别名 `/efp`）
+
+所有命令需要 OP（权限等级 2）。伪玩家名参数均支持 Tab 补全。
+
+```
+/efp spawn <name> [x y z]            在指定位置（默认命令执行者位置）生成假玩家
+/efp remove <name>                   移除假玩家（保存数据并退出）
+/efp list                            列出全部假玩家
+/efp info <name>                     玩家状态快照
+/efp diag <name>                     运行时诊断（tick/实体追踪/游戏模式内部计数）
+/efp pos <name>                      位置/视角
+/efp menu <name>                     当前打开菜单与槽位快照
+/efp recipecheck <name>              合成菜单诊断（网格内容/配方匹配/结果槽）
+
+/efp key <name> <tap|press|hold|down|up> <key> [times] [interval]
+    key: forward/back/left/right/jump/sneak/sprint/attack/use/drop/drop_all/swap_offhand/swing
+/efp look <name> <yaw> <pitch>
+/efp lookat <name> <x y z>
+/efp move <name> <x y z>
+/efp mine <name> [x y z]             完整破坏流程（不指定坐标则用准星目标）
+/efp use <name> [holdTicks]          空手/准星使用物品；holdTicks 表示长按
+/efp useon <name> <x y z> [face]     对指定方块使用物品/右键
+/efp attack <name> [entity]          准星或指定实体（名称/UUID/类型）攻击
+/efp interact <name> [entity]        右键实体
+/efp interactat <name> [entity] [rx ry rz]   带精确命中点的右键（马/羊驼装备、盔甲架、船）
+/efp slot <name> <0-8>
+/efp drop <name> [all]
+/efp swap <name> | swing <name>
+/efp chat <name> <message...>        以玩家身份广播聊天
+/efp cmd <name> <command...>         以玩家身份执行命令（反馈会回传）
+
+/efp openmenu <name> <inventory|crafting>
+/efp openblock <name> <pos>          真实右键方块打开容器（箱子/熔炉/工作台等）
+/efp recipe <name> <recipeId>        一键配方（RecipeBook 放置）
+/efp recipe <name> shift <recipeId>  一键配方并全部合成
+/efp click <name> <slot|find:item|-999> [mode]
+    mode: left/right/shift/throw/throw_all/pickupall/offhand/clone/swap[:0-8]
+    槽位 -999 = 点击界面外（左键丢光标整组，右键丢一个）
+/efp drag <name> <slots 如 1,2,3 或 1-9> [left|right|middle]   GUI 拖拽分配（QUICK_CRAFT）
+/efp clickitem <name> <mode> <item>  按物品查找并点击
+/efp find <name> <item>              在菜单中查找物品槽位
+/efp close <name>
+
+/efp kill <name> | respawn <name>
+/efp gamemode <name> <survival|creative|adventure|spectator>
+/efp creative give <name> <itemId> [count] [snbt...]          创造模式给物品（自动槽位，无需 OP）
+/efp creative set <name> <slot 1-45> <itemId> [count] [snbt...] 设置创造槽位；itemId 为 air 清空
+/efp ride <name> [entity]             上最近载具（船/矿车优先）或指定实体
+/efp dismount <name>                  下马/下船（潜行按键 → wantsToStopRiding 路径）
+/efp dump <name> [full|nbt|cap|mem|state|history]
+/efp render <name> [views|obj] [size]  请求已连接的 runClient 渲染该玩家并回传结果
+/efp run <name> <action ...>         万能动作通道（与脚本动作语法一致）
+/efp script run <file> [continue] | list | status | stop <runId>
+/efp selftest
+```
+
+扩展 GUI 动作（通过 `/efp run` 或脚本调用，覆盖原版文本/按钮类界面）：
+
+```
+run <name> button <buttonId>                     附魔台等级/织布机图案/切石机选项等菜单按钮
+run <name> rename <text...>                      铁砧重命名（AnvilMenu 打开时）
+run <name> editbook <hotbarSlot> <pages...>      书与笔编辑（页面可用 | 分隔）
+run <name> sign <x y z> <front|back> <lines...>  告示牌文本
+run <name> beacon <effectId|none> [secondary]    信标效果
+run <name> trade <index>                         村民交易选择
+run <name> pickitem <inventorySlot>              中键选取物品
+run <name> gamemode <mode>                       切换游戏模式
+run <name> creativegive <itemId> [count] [snbt...]    创造模式给物品
+run <name> creativeset <slot 1-45> <itemId> [count] [snbt...]  创造槽位设置（air 清空）
+run <name> ride [entity]                         上载具
+run <name> dismount                              下载具
+run <name> vehiclemove <x y z>                   手动把载具瞬移到坐标（走载具移动包）
+run <name> paddle <left> <right>                 划桨动画
+```
+
+创造槽位 `1-45` 为 InventoryMenu 编号：1-4 合成格、5-8 盔甲、9-35 背包、36-44 快捷栏、45 副手。
+SNBT 示例：`creative give bot minecraft:diamond_sword 1 {display:{Name:'{"text":"Test"}'}}`。
+
+客户端本地命令（需在客户端执行）：
+
+```
+/efpclient render views <player> [size] [front,left,back,top,iso,...]
+/efpclient render obj <player>
+/efpclient render list
+```
+
+**服务端脚本/命令触发客户端渲染（闭环）**：当有真实客户端（runClient）在线时，服务端可发起渲染请求：
+
+```
+/efp render rendertarget          # 默认 views 512
+/efp render rendertarget obj      # OBJ+MTL+皮肤
+/efp render rendertarget views 384
+```
+
+脚本同样可用（异步等待客户端回传，超时 20 秒）：
+
+```text
+rendertarget render views 512
+rendertarget render obj
+```
+
+无真实客户端时请求会立即失败并提示；客户端渲染完成后结果（含导出文件路径）回传给命令者/脚本日志。
+
+自动化客户端连接（客户端使用独立 `runClient/` 工作目录；为避免 Forge 握手在客户端启动早期超时，客户端会先进入主菜单，稳定约 20 秒后自动连接）：
+
+```bash
+# 自动连接本机服务器但不自动渲染（配合服务端 /efp render 测试）
+EFP_CLIENT_AUTOJOIN=1 ./gradlew runClient
+
+# 自动连接并渲染指定假人后退出（CI 用）
+EFP_CLIENT_TEST_PLAYER=rendertarget ./gradlew runClient
+
+# 自定义连接地址（默认 127.0.0.1:25565）
+EFP_CLIENT_AUTOJOIN=1 EFP_CLIENT_TARGET="[::1]:25565" ./gradlew runClient
+```
+
+实测闭环：客户端加入后，服务端 `/efp render <假人>` 与脚本动作 `render` 均能完成渲染并把结果/文件路径回传（脚本日志示例：`OK: client render done: rendered 5 views into .../renders/rendertarget_...`）。
+
+输出目录：`<客户端 gameDir>/exfakeplayer/renders/<player>_<时间戳>/`（开发环境即 `runClient/exfakeplayer/renders/`）
+- `front.png / left.png / back.png / top.png / iso.png`：512（可调）透明背景多视图
+- `model.obj / model.mtl / skin.png`：可导入 Blender 的玩家模型（264 顶点 / 66 面，含帽子/外套/袖/裤层）
+
+自动化渲染验证（无需手动输入命令）：
+
+```bash
+# 服务器侧先生成假玩家：
+/efp spawn rendertarget 0 -59 0
+# 然后启动客户端（自动连接本机服务器、渲染 rendertarget、导出后退出）：
+EFP_CLIENT_TEST_PLAYER=rendertarget ./gradlew runClient
+```
+
+---
+
+## Java API
+
+```java
+import com.lisheng.exfakeplayer.api.*;
+
+// 生成
+ActionResult r = ExFakePlayerApi.spawn(server, "bot1", server.overworld(), new Vec3(0, 65, 0));
+
+// 获取句柄
+ExFakePlayerApi.get(server, "bot1").ifPresent(bot -> {
+    bot.look(0, 0);                              // 朝向 +Z
+    bot.holdKey(FakeKey.FORWARD, 40);            // 按住 W 40 tick
+    bot.execute("mine 10 63 5", result ->        // 异步挖掘，完成回调
+            LOGGER.info("mine result: {}", result.message()));
+    bot.execute("click find:minecraft:stone left");
+    bot.dump("cap");
+});
+
+// 事件（Forge 主事件总线）
+MinecraftForge.EVENT_BUS.addListener((FakePlayerActionEvent e) ->
+        LOGGER.info("{} -> {} = {}", e.getPlayerName(), e.getAction(), e.getActionResult()));
+```
+
+`execute()` 支持与命令/脚本完全一致的动作语法，返回 `ActionResult`（SUCCESS / STARTED / FAILED / CANCELLED + data）。
+
+---
+
+## 脚本 DSL
+
+脚本目录：`<serverDir>/exfakeplayer/scripts/`，扩展名 `.exfp`。运行时结果写入 `scripts/results/<runId>.log`。
+
+```text
+# 注释
+despawn demo_bot
+spawn demo_bot at 2 200 2          # 指定坐标生成
+wait 20                            # 等待 20 tick
+server gamemode survival demo_bot  # 服务器控制台执行原版命令
+server fill 0 199 0 4 199 4 minecraft:stone
+demo_bot move 2.5 200 2.5
+demo_bot mine 2 200 0              # 完整破坏流程（等待完成）
+demo_bot assert block 2 200 0 minecraft:air
+demo_bot key hold forward 10
+demo_bot dump full
+
+# 变量与表达式
+set acc 0
+loop 3 as i {                      # 循环变量 i = 0,1,2
+    calc acc ${acc} + 2            # 四则运算：+ - * / % 与括号
+    demo_bot chat iter ${i}
+}
+assert var acc 6                   # 变量断言（数值容错比较）
+capture px demo_bot x              # 读取玩家字段到变量
+capture pz demo_bot z
+demo_bot assert pos ${px} 200 ${pz} 0.5
+
+# 条件等待：每 tick 轮询，复用断言条件，默认 600 tick 超时
+demo_bot waituntil pos 10 64 10 1.0 timeout 200
+waituntil block 10 63 5 minecraft:stone timeout 100
+waituntil demo_bot alive timeout 100
+log tick=${tick} rand=${rand:1:100}
+```
+
+语句一览：
+- 全局：`spawn <name> [at x y z]`、`despawn <name>`、`wait <ticks>`、`say <text>`、`log <text>`、`stop`、`server <command...>`、`assert block <x y z> <blockId>`、`assert var <name> <expected>`
+- 变量：`set <name> <value...>`、`calc <name> <expr...>`（+ - * / %、括号、一元正负）、`capture <var> <player> <field>`
+  - capture 字段：`x/y/z/yaw/pitch/health/food/xp/selectedslot/vehicle`、`slot:<itemId>`、`count:<itemId>`、`state:<snapshotKey>`、`pd:<persistentDataKey>`、`cap:<capabilityNameContains>.<field>`（优先 getter，再反射字段；适合读模组 capability）
+  - 替换：`${name}`（未定义会报错并中止）、`${tick}`（当前服务器 tick）、`${rand:min:max}`
+- 循环：`loop <count> [as <var>] { ... }`（循环变量在每次展开时通过 `set` 注入）
+- 条件等待：`waituntil <player> <条件...> [timeout <ticks>]`、`waituntil block <x y z> <blockId> [timeout <ticks>]`；也可写成玩家作用域 `<player> waituntil <条件...>`
+- 变量断言：`assert var <name> <expected>`（字符串/数值相等）或 `assert var <name> <op> <value>`（`> >= < <= =`）
+- 玩家（`<name> <action ...>`）：与命令动作一致，额外支持玩家断言：
+  `assert alive|dead|held <item>|inv <item> [count]|slot <i> <item>|menuslot <i> <item>|cursor <empty|itemId>|menu <name>|health <op> <value>|pos <x> <y> <z> [tol]|block <x y z> <id>|cap <name>|riding [type]|notriding|chat <text...>`
+- 拖拽动作：`drag <slots> [left|right|middle]`（左/右键拖拽每槽 1 个，中键每槽整组；需先把物品拿到光标）
+- 渲染动作（需 runClient 在线，异步等待结果）：`render [target] [views|obj] [size] [front,left,...]`
+  例：`bot1 render`、`bot1 render obj`、`bot1 render 384 front,top`、`bot1 render other_bot views 512`
+- 失败策略：默认遇到失败立即停止（`/efp script run <file>`）；`/efp script run <file> continue` 继续执行。
+
+示例脚本已放在 `examples/demo.exfp`、`examples/gui_advanced.exfp`（GUI 拖拽/光标丢弃/interactAt）、`examples/wait_until_demo/*.exfp` 与 `run/exfakeplayer/scripts/`，服务器内执行 `/efp script run demo.exfp` 即可。
+
+### 示例：给修仙模组写测试（真实落地）
+
+`examples/yvanchuxiuzhen/` 提供了对 `yvanchuxiuzhen`（修真模组）的落地脚本与联调说明：
+
+- `smoke.exfp`：生成假人 → capability 初始境界断言 → `/yvanchu levelup` 破境（jingjie 0→5、powerMax 0→500）→ 道伤 persistentData 读写 → 道途切换（`/xiuxian path set demonic`）→ 魔修迷你劫 → 灵脉创建/查询（`/lingmai`）→ dump cap/full
+- 实测：`STATE: COMPLETED successes=25 failures=0`（2026-12-06，修仙 dev 服务器 + 本框架）
+- 联调配置（dev 环境 official 映射 jar、RCON、`enableDaoshang`）见 [examples/yvanchuxiuzhen/README.md](examples/yvanchuxiuzhen/README.md)
+
+关键能力：`capture jj xiu_bot cap:IYvanchuxiuzhenData.jingjie` 直接读取模组 capability（getter 优先）、`assert chat 魔道` 断言命令反馈、`assert var pm1 >= ${pm0}` 数值比较。
+
+同目录下还有 `fabao_liandan.exfp`（法宝 + 炼丹子模组联调：本命法宝认主、状态查询、炼丹炉 GUI 打开与放料断言），实测 25/25 通过；子模组通过 `flatDir + fg.deobf` 依赖加载，详见同一 README。
+
+---
+
+## dump 输出
+
+`/efp dump <name> full` 在 `<serverDir>/exfakeplayer/dumps/` 生成：
+
+- `*_full.json`：identity（位置/血量/饥饿/经验/模式/属性/效果/背包）、`nbt`（`saveWithoutId` 全量 NBT）、`state`、`menu`（全部槽位快照）、`capabilities`、`memory`、`history`（最近动作）、`client`（模拟客户端收到的包/聊天/界面记录）
+- `*_full.snbt`：SNBT 文本
+- `dump cap`：反射枚举 `CapabilityManager` 中注册的全部 capability，逐个查询玩家是否存在实现并序列化其字段（深度 6，支持循环引用保护），输出 `present`/`missing`
+- `dump mem`：Runtime 内存、Heap/NonHeap、内存池、GC、线程/类加载、uptime，以及玩家对象的字段树（深度 2）与对象身份哈希
+
+---
+
+## 实现原理（重要）
+
+1. **真实玩家加入**：`new ServerPlayer` + 真实 `Connection` + `PlayerList#placeNewPlayer`，随后 `PlayerLoggedInEvent` 等原版/Forge 流程全部触发。
+2. **模拟客户端**：向 `Connection` 注入 `EmbeddedChannel`（AT/反射），捕获所有 Clientbound 包；自动回复 `ServerboundAcceptTeleportationPacket`（传送确认），记录聊天/界面/选中槽位。连接不 tick（不发送 keepalive / 不会因 floating 被踢）。
+3. **动作注入**：按键/交互全部构造真实的 `Serverbound*Packet` 并调用 `ServerGamePacketListenerImpl` 的公开 handler（与网络层解析后的路径完全一致）。
+4. **服务端物理**：`ServerPlayer#doTick`（原版由网络连接的 tick 驱动）由框架每 tick 驱动；移动输入写入 `xxa/zza/jumping`，再把物理结果以 `ServerboundMovePlayerPacket.PosRot` 回报（经过 `handleMovePlayer` 的校验、落地与坠落伤害路径）。
+5. **破坏流程**：与真实客户端一致——START 包开启进度，本地按 `getDestroyProgress` 累积，进度满发 STOP 包，由服务端 `handleBlockBreakAction` 完成破坏与掉落。
+6. **GUI**：`ServerboundContainerClickPacket` 携带真实 stateId 与 carried 物品；`openmenu crafting` 会在玩家旁临时放置工作台方块（`CraftingMenu.stillValid` 需要），菜单关闭自动恢复空气。
+7. **载具**：上船/矿车走真实交互包；船在服务端不运行客户端物理（`Boat#isControlledByLocalInstance` 为 false），位置由载具移动包权威驱动——框架按真实客户端的控制模型模拟划船（W/S 加减速、A/D 转向、被碰撞阻挡时减速），并把 `ServerGamePacketListenerImpl` 的 `lastVehicle/vehicleGood` 跟踪字段手动维护（无真实连接 tick）；矿车等由服务端物理驱动的载具只做位置同步。下马走潜行按键 → `wantsToStopRiding` → `Player#rideTick` 的真实路径。
+8. **创造物品栏**：`ServerboundSetCreativeModeSlotPacket` 走真实 handler（仅创造模式生效），支持槽位 1-45、数量与完整 SNBT；`creativegive` 自动合并空槽/快捷栏。
+9. **远程渲染闭环**：自定义 `SimpleChannel`（`exfakeplayer:main`）。服务端脚本/命令发出 `RenderRequestPacket`（requestId/目标名/类型/尺寸/视图），客户端在渲染阶段执行离屏渲染后用 `RenderResultPacket` 回传文件列表；服务端 `RenderRequests` 维护请求表、超时（20 秒）并把结果回给命令者或脚本回调。没有真实客户端时请求立即失败。
+
+---
+
+## 已知限制
+
+- 渲染导出必须在 `runClient` 中执行；服务器无头环境只能做三视图之外的 dump。
+- 离线服务器下假玩家皮肤为默认皮肤（Mojang 皮肤服务按 UUID/名字解析，离线 profile 无纹理属性）。
+- `chat` 使用服务端聊天广播路径，不触发 1.20.1 的安全聊天签名校验（开发服务器 `enforce-secure-profile` 默认关闭）。
+- `/efp cmd` 使用假玩家自己的权限执行命令；需要 OP 时先 `/efp run <name> op true`（会写入服务器 ops.json）。
+- `openmenu crafting` 会临时放置一个工作台方块并在关闭后移除；`openblock <pos>` 则完全真实（右键已有方块）。
+- 船驾驶为简化的客户端物理（服务端载具移动包权威、碰撞/落地由服务端校验）：不做水面浮力/上下浮动、不做复杂船体倾覆；矿车等由服务端物理驱动的载具只同步位置。
+- 创造槽位（`creative set`）使用 InventoryMenu 编号；脚本断言 `assert slot <i>` 使用玩家背包容器下标（hotbar 0-8、背包 9-35、盔甲 36-39、副手 40）。
+- 客户端渲染自动化参数 `EFP_CLIENT_TEST_PLAYER` 会以 `--quickPlayMultiplayer 127.0.0.1:25565` 自动连服，仅在测试时设置。
+
+---
+
+## 目录结构
+
+```
+1.20.1exfakeplayer/
+├─ build.gradle / gradle.properties / settings.gradle
+├─ src/main/java/com/lisheng/exfakeplayer/
+│  ├─ ExFakePlayerMod.java          主类（命令/tick/生命周期）
+│  ├─ api/                          公共 API（spawn/get/execute/ActionResult/事件）
+│  ├─ command/ExFakePlayerCommand   /efp 命令树
+│  ├─ server/
+│  │  ├─ FakePlayerManager          注册表与 spawn/remove
+│  │  ├─ FakePlayerController       玩家门面（tick/调度/历史）
+│  │  ├─ SimulatedClient            模拟客户端（Clientbound 捕获/传送 ack）
+│  │  ├─ ServerDiagnostics          diag/recipecheck
+│  │  ├─ action/                    按键/动作/挖掘/GUI/调度器/分发表
+│  │  ├─ dump/                      NBT/反射/capability/内存 dump
+│  │  └─ script/                    DSL 解析/执行/管理
+│  └─ client/                       客户端命令、离屏五视图、OBJ 导出
+├─ examples/demo.exfp               示例脚本
+└─ _test/                           RCON 测试脚本（rcon.cjs / run_selftest.sh）
+```

@@ -1,0 +1,57 @@
+# 修仙模组冒烟测试（Ex Fake Player 驱动）
+# 需要：yvanchuxiuzhen 模组（/yvanchu、/xiuxian、/lingmai 命令）、enableDaoshang=true
+despawn xiu_bot
+spawn xiu_bot
+server gamemode creative xiu_bot
+wait 20
+server fill -2 199 -2 2 199 2 minecraft:stone
+xiu_bot move 0.5 200 0.5
+wait 20
+xiu_bot assert alive
+
+# 初始 capability：凡人（jingjie = 0）
+capture jj0 xiu_bot cap:IYvanchuxiuzhenData.jingjie
+assert var jj0 0
+capture pm0 xiu_bot cap:IYvanchuxiuzhenData.powerMax
+log initial powerMax=${pm0}
+
+# 升级 5 次 -> jingjie 5（大境界 2 初阶），灵力上限不应变小
+server yvanchu levelup 5 xiu_bot
+wait 10
+capture jj1 xiu_bot cap:IYvanchuxiuzhenData.jingjie
+assert var jj1 5
+capture pm1 xiu_bot cap:IYvanchuxiuzhenData.powerMax
+assert var pm1 >= ${pm0}
+capture pwr xiu_bot cap:IYvanchuxiuzhenData.power
+log jingjie=${jj1} power=${pwr}/${pm1}
+
+# 道伤（persistentData 存储）
+server yvanchu daoshang 10 xiu_bot
+wait 5
+capture ds xiu_bot pd:daoshang
+assert var ds 10
+server yvanchu daoshang clear xiu_bot
+wait 5
+
+# 道途（假人自己执行命令，需要 OP）
+xiu_bot op true
+xiu_bot cmd "xiuxian path info"
+xiu_bot assert chat 道途
+xiu_bot cmd "xiuxian path set demonic"
+xiu_bot assert chat 魔道
+
+# 迷你劫（魔修；创造模式免伤）
+xiu_bot cmd "xiuxian tribulation mini"
+xiu_bot assert chat 迷你劫
+wait 40
+xiu_bot assert alive
+
+# 灵脉
+server lingmai createat 1 0 199 0
+xiu_bot cmd "lingmai info"
+xiu_bot assert chat 灵脉
+
+# 状态 dump
+xiu_bot dump cap
+xiu_bot dump full
+say yvanchuxiuzhen smoke done

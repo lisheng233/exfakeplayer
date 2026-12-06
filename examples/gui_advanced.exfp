@@ -1,0 +1,39 @@
+# GUI 拖拽 / 光标操作（-999 丢弃）/ interactAt 验证
+despawn gui_bot
+spawn gui_bot
+server gamemode creative gui_bot
+wait 20
+server fill -2 199 -2 2 199 2 minecraft:stone
+gui_bot move 0.5 200 0.5
+wait 10
+gui_bot assert alive
+
+# 拖拽：拿 4 planks，左键拖过 1,2,3,4 -> 每槽 1 个 -> crafting_table
+server give gui_bot minecraft:oak_planks 4
+gui_bot click find:minecraft:oak_planks left
+gui_bot assert cursor minecraft:oak_planks
+gui_bot drag 1,2,3,4 left
+gui_bot assert menuslot 1 minecraft:oak_planks
+gui_bot assert menuslot 2 minecraft:oak_planks
+gui_bot assert menuslot 3 minecraft:oak_planks
+gui_bot assert menuslot 4 minecraft:oak_planks
+gui_bot assert cursor empty
+gui_bot click 0 shift
+gui_bot assert inv minecraft:crafting_table 1
+
+# 光标丢弃（-999 左键丢整组）
+server give gui_bot minecraft:dirt 3
+gui_bot click find:minecraft:dirt left
+gui_bot assert cursor minecraft:dirt
+gui_bot click -999 left
+gui_bot assert cursor empty
+
+# interactAt：猪身上指定偏移 + 默认中心
+server summon minecraft:pig 0.5 200 2
+wait 2
+gui_bot lookat 0.5 200.5 2
+gui_bot interactat nearest 0 0.5 0
+gui_bot interactat nearest
+gui_bot attack nearest
+gui_bot assert alive
+say gui advanced done

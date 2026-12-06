@@ -1,0 +1,49 @@
+# 法宝 + 炼丹联调（需要 fabaokuozhan / yvanchuliandan 子模组）
+despawn fabao_bot
+spawn fabao_bot
+server gamemode creative fabao_bot
+wait 20
+server fill -2 199 -2 2 199 2 minecraft:stone
+fabao_bot move 0.5 200 0.5
+wait 10
+fabao_bot assert alive
+
+# 境界（本命法宝认主需要大境界 >= 1）
+server yvanchu levelup 5 fabao_bot
+wait 5
+capture jj fabao_bot cap:IYvanchuxiuzhenData.jingjie
+assert var jj 5
+
+# 主手：法宝武器；副手：已鉴定且名字匹配的精血
+fabao_bot creativeset 36 fabaokuozhan:fabao04 1
+fabao_bot slot 0
+fabao_bot creativeset 45 fabaokuozhan:caiitem04 1 {caiitem:4,display:{Name:'{"text":"fabao_bot的精血"}'}}
+wait 2
+
+# 认主（反射调用 BoundTreasureManager.bindWithBlood，真实服务端业务路径）
+fabao_bot fabaobind
+fabao_bot fabaostatus
+
+# 出生点保护区内需要 OP 才能交互方块
+fabao_bot op true
+# 炼丹炉 GUI：放置方块 -> 空手（主手+副手）右键打开 -> 断言菜单 -> 关闭
+fabao_bot creativeset 36 minecraft:air
+fabao_bot creativeset 45 minecraft:air
+fabao_bot slot 0
+server setblock 2 200 2 yvanchuliandan:liandan_0101
+wait 5
+fabao_bot openblock 2 200 2
+fabao_bot assert menu Liandan
+# 放入灵草到 1 号灵草槽并断言
+fabao_bot creativegive yvanchuliandan:caoyao_01 1
+fabao_bot click find:yvanchuliandan:caoyao_01 left
+fabao_bot click 1 left
+fabao_bot assert menuslot 1 yvanchuliandan:caoyao_01
+fabao_bot dump state
+fabao_bot close
+fabao_bot assert menu Inventory
+
+# dump
+fabao_bot dump cap
+fabao_bot dump full
+say fabao liandan done
