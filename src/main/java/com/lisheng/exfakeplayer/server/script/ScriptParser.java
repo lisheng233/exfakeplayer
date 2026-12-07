@@ -49,6 +49,9 @@ import java.util.List;
  * bot1 fixture player              重置背包/效果/冷却/pdc 并回出生点
  * bot1 cleanup entities tag:trash  移除带 tag 的测试实体
  * bot1 cleanup blocks 9 63 9 11 65 11  区域清为空气
+ *
+ * # 依赖守卫（模组缺失时脚本以 SKIPPED 结束，CI 视为跳过）
+ * require mod yvanchuzongmen
  * </pre>
  */
 public final class ScriptParser {
@@ -66,6 +69,7 @@ public final class ScriptParser {
         CALC,
         CAPTURE,
         WAIT_UNTIL,
+        REQUIRE_MOD,
         PLAYER
     }
 
@@ -221,6 +225,13 @@ public final class ScriptParser {
                 requireArgs(args, 1, node.line, "waituntil <player> <condition...>"
                         + " | waituntil block|blocknbt|entity|container|var <condition...> [timeout ticks]");
                 return new ScriptOp(OpType.WAIT_UNTIL, args, node.line);
+            case "require": {
+                if (args.size() < 2 || !args.get(0).equalsIgnoreCase("mod")) {
+                    throw new ScriptException("line " + node.line + ": usage: require mod <modId>");
+                }
+                return new ScriptOp(OpType.REQUIRE_MOD,
+                        List.of(args.get(1)), node.line);
+            }
             default:
                 if (tokens.size() < 2) {
                     throw new ScriptException("line " + node.line + ": unknown statement '" + first + "'");

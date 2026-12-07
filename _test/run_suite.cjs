@@ -12,7 +12,7 @@ const path = require('path');
 const host = process.env.RCON_HOST || '127.0.0.1';
 const port = parseInt(process.env.RCON_PORT || '25575', 10);
 const pass = process.env.RCON_PASS || 'efptest';
-const TERMINAL = new Set(['COMPLETED', 'FAILED', 'STOPPED', 'TIMEOUT']);
+const TERMINAL = new Set(['COMPLETED', 'FAILED', 'STOPPED', 'SKIPPED', 'TIMEOUT']);
 
 let timeoutMs = parseInt(process.env.EFP_SUITE_TIMEOUT || '600000', 10);
 const scripts = [];
@@ -170,10 +170,12 @@ function parseAck(text) {
             continue;
         }
 
+        const skipped = result.state === 'SKIPPED';
         const ok = result.state === 'COMPLETED' && (result.failures | 0) === 0;
         const failedCases = (result.cases || []).filter((c) => c.status === 'FAILED');
-        console.log(`${ok ? 'PASS' : 'FAIL'} ${script} ${result.state}`
-            + ` successes=${result.successes} failures=${result.failures} ${result.durationMs}ms`);
+        console.log(`${skipped ? 'SKIP' : ok ? 'PASS' : 'FAIL'} ${script} ${result.state}`
+            + ` successes=${result.successes} failures=${result.failures} ${result.durationMs}ms`
+            + (skipped ? ` (${result.reason})` : ''));
         for (const c of failedCases.slice(0, 8)) {
             console.log(`  line ${c.line}: ${c.name} -> ${c.message}`);
             if (c.actual !== undefined || c.expected !== undefined) {
@@ -184,7 +186,7 @@ function parseAck(text) {
         if (failedCases.length > 8) {
             console.log(`  ... ${failedCases.length - 8} more failed case(s) in ${ack.json}`);
         }
-        if (!ok) {
+        if (!ok && !skipped) {
             allOk = false;
         }
         results.push({
@@ -194,6 +196,7 @@ function parseAck(text) {
             successes: result.successes,
             failures: result.failures,
             ok,
+            skipped,
             json: ack.json,
             xml: ack.xml,
         });

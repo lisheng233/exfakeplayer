@@ -58,6 +58,7 @@ public final class ScriptRunner {
         COMPLETED,
         FAILED,
         STOPPED,
+        SKIPPED,
         TIMEOUT
     }
 
@@ -289,6 +290,18 @@ public final class ScriptRunner {
             }
             case WAIT_UNTIL: {
                 this.startWaitUntil(op, args);
+                return;
+            }
+            case REQUIRE_MOD: {
+                String modId = args.get(0);
+                if (!net.minecraftforge.fml.ModList.get().isLoaded(modId)) {
+                    this.logLine("require mod " + modId + ": not loaded, skipping script");
+                    this.addCase(op.line(), "REQUIRE_MOD", "require mod " + modId,
+                            "SKIPPED", "mod not loaded", null);
+                    this.finish(State.SKIPPED, "required mod not loaded: " + modId);
+                } else {
+                    this.logLine("require mod " + modId + ": loaded");
+                }
                 return;
             }
             case ASSERT_SERVER: {
@@ -1639,7 +1652,7 @@ public final class ScriptRunner {
         if (this.initiator != null) {
             ChatFormatting color = switch (finalState) {
                 case COMPLETED -> ChatFormatting.GREEN;
-                case STOPPED -> ChatFormatting.YELLOW;
+                case STOPPED, SKIPPED -> ChatFormatting.YELLOW;
                 default -> ChatFormatting.RED;
             };
             this.initiator.sendSystemMessage(Component.literal("[script] " + this.scriptName + " " + finalState
@@ -1749,13 +1762,15 @@ public final class ScriptRunner {
         for (CaseRecord record : this.cases) {
             if ("FAILED".equals(record.status())) {
                 failures++;
-            } else if ("CANCELLED".equals(record.status())) {
+            } else if ("CANCELLED".equals(record.status()) || "SKIPPED".equals(record.status())) {
                 skipped++;
             }
         }
         if (this.cases.isEmpty()) {
             if (this.state == State.COMPLETED) {
                 failures = 0;
+            } else if (this.state == State.SKIPPED) {
+                skipped = 1;
             } else {
                 failures = 1;
             }
@@ -1773,7 +1788,9 @@ public final class ScriptRunner {
             xml.append("  <testcase classname=\"exfakeplayer.script\" name=\"script ")
                     .append(xmlEscape(this.runId)).append("\" time=\"")
                     .append(String.format(Locale.ROOT, "%.3f", totalSeconds)).append("\">");
-            if (this.state != State.COMPLETED) {
+            if (this.state == State.SKIPPED) {
+                xml.append("<skipped message=\"").append(xmlEscape(this.finishReason)).append("\"/>");
+            } else if (this.state != State.COMPLETED) {
                 xml.append("<failure message=\"").append(xmlEscape(this.finishReason)).append("\">")
                         .append(xmlEscape(this.finishReason)).append("</failure>");
             }
@@ -1788,7 +1805,7 @@ public final class ScriptRunner {
                     xml.append("<failure message=\"").append(xmlEscape(record.message())).append("\">")
                             .append(xmlEscape("line " + record.line() + ": " + record.message()))
                             .append("</failure>");
-                } else if ("CANCELLED".equals(record.status())) {
+                } else if ("CANCELLED".equals(record.status()) || "SKIPPED".equals(record.status())) {
                     xml.append("<skipped message=\"").append(xmlEscape(record.message())).append("\"/>");
                 }
                 xml.append("</testcase>\n");
