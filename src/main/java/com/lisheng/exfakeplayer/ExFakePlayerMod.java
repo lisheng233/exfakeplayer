@@ -4,6 +4,7 @@ import com.lisheng.exfakeplayer.command.ExFakePlayerCommand;
 import com.lisheng.exfakeplayer.network.ExFakePlayerNetwork;
 import com.lisheng.exfakeplayer.server.FakePlayerManager;
 import com.lisheng.exfakeplayer.server.RenderRequests;
+import com.lisheng.exfakeplayer.server.plugin.PluginManager;
 import com.lisheng.exfakeplayer.server.script.ScriptManager;
 import com.mojang.logging.LogUtils;
 import net.minecraft.server.MinecraftServer;
@@ -12,6 +13,8 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
+import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.common.MinecraftForge;
 import org.slf4j.Logger;
 
@@ -27,12 +30,26 @@ public class ExFakePlayerMod {
     public ExFakePlayerMod() {
         MinecraftForge.EVENT_BUS.register(this);
         ExFakePlayerNetwork.register();
+        FMLJavaModLoadingContext.get().getModEventBus().addListener(this::onCommonSetup);
         LOGGER.info("Ex Fake Player loaded");
+    }
+
+    private void onCommonSetup(FMLCommonSetupEvent event) {
+        event.enqueueWork(PluginManager::bootstrap);
     }
 
     @SubscribeEvent
     public void onRegisterCommands(RegisterCommandsEvent event) {
         ExFakePlayerCommand.register(event.getDispatcher());
+    }
+
+    /**
+     * FORGE 总线在 CommonSetup 阶段仍处于 shutdown（post 会被丢弃），
+     * 因此在服务器启动时发布测试插件注册事件。
+     */
+    @SubscribeEvent
+    public void onServerStarting(net.minecraftforge.event.server.ServerStartingEvent event) {
+        PluginManager.postPluginEvent();
     }
 
     @SubscribeEvent

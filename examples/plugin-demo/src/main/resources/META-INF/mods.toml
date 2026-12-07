@@ -1,0 +1,31 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="GPL-3.0"
+issueTrackerURL="https://github.com/lisheng233/exfakeplayer/issues"
+
+[[mods]]
+modId="efp_plugin_demo"
+version="0.1.0"
+displayName="EFP Test Plugin Demo"
+description='''Example Ex Fake Player test plugin: registers a custom action, capture prefix, assertion and fixture through the SPI without modifying Ex Fake Player sources.'''
+
+[[dependencies.efp_plugin_demo]]
+modId="forge"
+mandatory=true
+versionRange="[47,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.efp_plugin_demo]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.21)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.efp_plugin_demo]]
+modId="exfakeplayer"
+mandatory=true
+versionRange="[0.1.0,)"
+ordering="AFTER"
+side="BOTH"

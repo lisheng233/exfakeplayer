@@ -1,37 +1,40 @@
 package com.lisheng.exfakeplayer.server.integration;
 
 import com.lisheng.exfakeplayer.api.ActionResult;
-import com.lisheng.exfakeplayer.server.FakePlayerController;
+import net.minecraft.server.level.ServerPlayer;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 
 /**
  * fabaokuozhan（法宝）联调集成：通过反射调用其服务端公开 API（不编译依赖该模组）。
- * 对应客户端 TreasureActionPacket 的 bind/unbind 动作的服务端业务方法。
+ * 由 {@link FabaoTestPlugin} 通过测试扩展 SPI 暴露给脚本/命令。
  */
 public final class FabaoIntegration {
 
     private static final String MANAGER_CLASS = "net.mcreator.fabaokuozhan.treasure.BoundTreasureManager";
+    private static final String[] BOUND_FIELDS =
+            {"defId", "itemId", "stage", "growth", "affinity", "broken", "boundAt"};
 
     private FabaoIntegration() {
     }
 
-    public static ActionResult bind(FakePlayerController controller) {
-        return invokeResult("bindWithBlood", controller, "fabaobind");
+    public static ActionResult bind(ServerPlayer player) {
+        return invokeResult("bindWithBlood", player, "fabaobind");
     }
 
-    public static ActionResult unbind(FakePlayerController controller) {
-        return invokeResult("unbind", controller, "fabaounbind");
+    public static ActionResult unbind(ServerPlayer player) {
+        return invokeResult("unbind", player, "fabaounbind");
     }
 
-    private static ActionResult invokeResult(String methodName, FakePlayerController controller, String action) {
+    private static ActionResult invokeResult(String methodName, ServerPlayer player, String action) {
         try {
             Class<?> manager = Class.forName(MANAGER_CLASS);
-            Method method = manager.getMethod(methodName, net.minecraft.server.level.ServerPlayer.class);
-            Object result = method.invoke(null, controller.player());
+            Method method = manager.getMethod(methodName, ServerPlayer.class);
+            Object result = method.invoke(null, player);
             return toAction(result);
         } catch (ClassNotFoundException e) {
             return ActionResult.failed("fabaokuozhan mod not loaded");
@@ -45,20 +48,11 @@ public final class FabaoIntegration {
     /**
      * 读取本命法宝状态（BoundTreasureManager.get -> BoundTreasureData public 字段）。
      */
-    public static ActionResult status(FakePlayerController controller) {
+    public static ActionResult status(ServerPlayer player) {
         try {
-            Class<?> manager = Class.forName(MANAGER_CLASS);
-            Object data = manager.getMethod("get", net.minecraft.server.level.ServerPlayer.class)
-                    .invoke(null, controller.player());
-            if (data == null) {
+            Map<String, Object> map = readBoundFields(player);
+            if (map.isEmpty()) {
                 return ActionResult.success("no bound treasure");
-            }
-            Map<String, Object> map = new LinkedHashMap<>();
-            for (String field : new String[]{"defId", "itemId", "stage", "growth", "affinity", "broken", "boundAt"}) {
-                try {
-                    map.put(field, data.getClass().getField(field).get(data));
-                } catch (Throwable ignored) {
-                }
             }
             String summary = "bound treasure: " + map.get("defId") + " item=" + map.get("itemId")
                     + " stage=" + map.get("stage") + " growth=" + map.get("growth")
@@ -69,6 +63,44 @@ public final class FabaoIntegration {
         } catch (Throwable t) {
             return ActionResult.failed("fabaostatus error: " + t);
         }
+    }
+
+    /**
+     * 读取本命法宝数据字段（未绑定返回空 map）。
+     */
+    public static Map<String, Object> readBoundFields(ServerPlayer player) throws Throwable {
+        Class<?> manager = Class.forName(MANAGER_CLASS);
+        Object data = manager.getMethod("get", ServerPlayer.class).invoke(null, player);
+        Map<String, Object> map = new LinkedHashMap<>();
+        if (data == null) {
+            return map;
+        }
+        for (String field : BOUND_FIELDS) {
+            try {
+                map.put(field, data.getClass().getField(field).get(data));
+            } catch (Throwable ignored) {
+            }
+        }
+        return map;
+    }
+
+    /**
+     * capture 提供器：fabao:&lt;key&gt;。
+     */
+    public static String capture(ServerPlayer player, String key) throws Throwable {
+        Map<String, Object> map = readBoundFields(player);
+        return switch (key.toLowerCase(Locale.ROOT)) {
+            case "bound" -> map.isEmpty() ? "0" : "1";
+            case "defid" -> String.valueOf(map.getOrDefault("defId", ""));
+            case "item", "itemid" -> String.valueOf(map.getOrDefault("itemId", ""));
+            case "stage" -> String.valueOf(map.getOrDefault("stage", 0));
+            case "growth" -> String.valueOf(map.getOrDefault("growth", 0));
+            case "affinity" -> String.valueOf(map.getOrDefault("affinity", 0));
+            case "broken" -> String.valueOf(map.getOrDefault("broken", 0));
+            case "boundat" -> String.valueOf(map.getOrDefault("boundAt", ""));
+            default -> throw new IllegalArgumentException("unknown fabao capture key: " + key
+                    + " (use bound|defId|itemId|stage|growth|affinity|broken|boundAt)");
+        };
     }
 
     private static ActionResult toAction(Object result) {

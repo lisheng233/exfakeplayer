@@ -24,6 +24,14 @@ wait 2
 fabao_bot fabaobind
 fabao_bot fabaostatus
 
+# 插件 SPI：fabao capture / assert（原硬编码集成已迁移到 FabaoTestPlugin）
+capture bt_stage fabao_bot fabao:stage
+assert var bt_stage 2
+capture bt_item fabao_bot fabao:itemId
+assert var bt_item fabaokuozhan:fabao04
+assert fabao bound fabao_bot
+assert fabao stage fabao_bot = 2
+
 # 出生点保护区内需要 OP 才能交互方块
 fabao_bot op true
 # 炼丹炉 GUI：放置方块 -> 空手（主手+副手）右键打开 -> 断言菜单 -> 关闭

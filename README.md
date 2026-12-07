@@ -124,6 +124,65 @@ MinecraftForge.EVENT_BUS.addListener((FakePlayerActionEvent e) ->
 
 ---
 
+## Test plugin SPI
+
+Other mods can extend the framework without touching its sources via
+`com.lisheng.exfakeplayer.api.test.ExFakePlayerTestPlugin`. Loading happens through **either**:
+
+- **Forge event** — listen for `ExFakePlayerTestPluginEvent` on `MinecraftForge.EVENT_BUS`
+  (fired once at `ServerStartingEvent`, before commands/scripts run):
+  ```java
+  @Mod.EventBusSubscriber(modid = "mymod", bus = Mod.EventBusSubscriber.Bus.FORGE)
+  public final class MyEvents {
+      @SubscribeEvent
+      public static void onTestPlugins(ExFakePlayerTestPluginEvent event) {
+          event.register(new MyTestPlugin());
+      }
+  }
+  ```
+- **ServiceLoader** — ship `META-INF/services/com.lisheng.exfakeplayer.api.test.ExFakePlayerTestPlugin`
+  containing your implementation class (public no-arg constructor).
+
+Plugins with the same `id()` are de-duplicated, so registering through both paths is safe.
+A plugin registers into `TestExtensions`:
+
+```java
+public final class MyTestPlugin implements ExFakePlayerTestPlugin {
+    public String id() { return "mymod-tests"; }
+
+    public void register(TestExtensions x) {
+        x.action("mymod:heal", (ctx, args) -> {
+              ctx.player().setHealth(ctx.player().getMaxHealth());
+              return ActionResult.success("healed");
+          })
+         .capture("mymod:", (ctx, key) -> switch (key) {           // capture hp bot mymod:health
+              case "health" -> Float.toString(ctx.player().getHealth());
+              default -> throw new IllegalArgumentException("unknown key " + key);
+          })
+         .assertion("mymodhp", (ctx, args) -> {                     // assert mymodhp bot > 10
+              // args = [player, op, value]; ctx.player() is null for server-level asserts
+              return ActionResult.success("ok");
+          })
+         .fixture("mymodmark", (ctx, args) -> ActionResult.success("fixture done")); // fixture mymodmark
+    }
+}
+```
+
+Built-in actions/assertions/fixtures take precedence; use namespaced names (`mymod:xxx`) to avoid collisions.
+A complete, buildable example mod lives in `examples/plugin-demo/` (it registers a demo action, capture,
+assertion and fixture through both loading paths); the `fabaokuozhan` integration
+(`fabaobind/fabaounbind/fabaostatus`, `fabao:stage`, `assert fabao stage ...`) is itself a plugin and is
+skipped automatically when that mod is absent.
+
+Build the example (requires the official-mapped dev jar described in `examples/yvanchuxiuzhen/README.md`):
+
+```bash
+JAVA_HOME=<JDK17> ./gradlew -p examples/plugin-demo jar
+# then copy examples/plugin-demo/build/libs/efp-plugin-demo-0.1.0.jar into <server>/mods/
+```
+
+---
+
 ## Script DSL
 
 Scripts live in `<serverDir>/exfakeplayer/scripts/*.exfp`; results are written to `scripts/results/<runId>.log`.
@@ -186,7 +245,7 @@ Statements:
 - Render actions (client must be online): `render [target] [views|obj] [size] [front,left,...]`
 - Fail policy: stop at first failure by default; `/efp script run <file> continue` to keep going.
 
-Examples: `examples/demo.exfp`, `examples/gui_advanced.exfp` (drag / cursor drop / interactAt), `examples/wait_until_demo/`, `examples/render_test.exfp`, `examples/yvanchuxiuzhen/fabao_skill_damage.exfp` (entity health/effect asserts), `examples/yvanchuxiuzhen/fabao_skill_p02.exfp` (useair / sneak / cooldown clear / pdset), `examples/yvanchuxiuzhen/lianqi_assert.exfp` (block NBT / container slot asserts + blockdata/containerset), `examples/yvanchuxiuzhen/fixture_smoke.exfp` (fixture/cleanup, idempotent double run).
+Examples: `examples/demo.exfp`, `examples/gui_advanced.exfp` (drag / cursor drop / interactAt), `examples/wait_until_demo/`, `examples/render_test.exfp`, `examples/yvanchuxiuzhen/fabao_skill_damage.exfp` (entity health/effect asserts), `examples/yvanchuxiuzhen/fabao_skill_p02.exfp` (useair / sneak / cooldown clear / pdset), `examples/yvanchuxiuzhen/lianqi_assert.exfp` (block NBT / container slot asserts + blockdata/containerset), `examples/yvanchuxiuzhen/fixture_smoke.exfp` (fixture/cleanup, idempotent double run), `examples/yvanchuxiuzhen/plugin_demo.exfp` + `examples/plugin-demo/` (test plugin SPI example mod).
 
 ---
 
@@ -244,14 +303,16 @@ Framework extras used there: `capture cap:...`, `capture pd:...`, `assert chat`,
 src/main/java/com/lisheng/exfakeplayer/
 ├─ ExFakePlayerMod.java        mod entry (commands/tick/lifecycle)
 ├─ api/                        public API (spawn/get/execute/ActionResult/events)
+│  └─ test/                    test plugin SPI (ExFakePlayerTestPlugin/TestExtensions/TestContext/event)
 ├─ command/                    /efp command tree
 ├─ server/                     manager, controller, simulated client, diagnostics
-│  ├─ action/                  keys, actions, mining, GUI, vehicles, scheduler, dispatcher
+│  ├─ action/                  keys, actions, mining, GUI, vehicles, fixtures, scheduler, dispatcher
 │  ├─ dump/                    NBT/reflection/capability/memory dumping
-│  ├─ integration/             optional mod integrations (FabaoIntegration)
+│  ├─ integration/             optional mod integrations (FabaoIntegration/FabaoTestPlugin)
+│  ├─ plugin/                  test plugin registry (ServiceLoader + Forge event)
 │  └─ script/                  DSL parser/runner/manager
 └─ client/                     client commands, off-screen 5-view renderer, OBJ exporter
-examples/                      demo scripts + yvanchuxiuzhen integration
+examples/                      demo scripts + yvanchuxiuzhen integration + plugin-demo mod
 _test/                         RCON test harness
 ```
 

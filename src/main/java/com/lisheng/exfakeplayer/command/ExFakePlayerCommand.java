@@ -510,6 +510,7 @@ public final class ExFakePlayerCommand {
                 "/efp 测试动作：useair [n] | sneak on|off|toggle | pdset <key> <value> | pdget <key> | cooldown clear [itemId|all]",
                 "/efp 状态准备：blockdata merge <x y z> <snbt> | containerset <x y z> <slot> <item> [count] [snbt]",
                 "/efp 夹具：fixture platform <r> | fixture arena [r] | fixture player | cleanup entities tag:<tag> | cleanup blocks <x1 y1 z1> <x2 y2 z2>",
+                "/efp 扩展 SPI：ExFakePlayerTestPlugin（Forge 事件 ExFakePlayerTestPluginEvent 或 ServiceLoader；示例 examples/plugin-demo）",
                 "/efp script run <file> | list | status | stop <runId>",
                 "/efp script 观测：capture <var> e:<selector> health|effect:<id> | block <pos> <nbtPath> | container <pos> <slot>",
                 "/efp script 断言：assert entity <selector> health|effect|exists ... | assert blocknbt <pos> <path> <op> <value> | assert container <pos> <slot> <item>",

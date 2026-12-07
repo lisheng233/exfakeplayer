@@ -696,9 +696,24 @@ public final class ScriptRunner {
                         : ActionResult.failed("container " + pos.toShortString() + " slot " + slot
                                 + " is " + actual + amount + ", expected " + expected);
             }
-            default:
+            default: {
+                var pluginAssert = com.lisheng.exfakeplayer.server.plugin.PluginManager.assertion(args.get(0));
+                if (pluginAssert != null) {
+                    try {
+                        return pluginAssert.evaluate(this.pluginAssertContext(),
+                                args.subList(1, args.size()));
+                    } catch (Throwable t) {
+                        return ActionResult.failed("plugin assert '" + args.get(0) + "' error: " + t);
+                    }
+                }
                 return ActionResult.failed("unknown server assert: " + args.get(0));
+            }
         }
+    }
+
+    private com.lisheng.exfakeplayer.api.test.TestContext pluginAssertContext() {
+        return com.lisheng.exfakeplayer.server.plugin.PluginManager.contextFor(
+                this.manager.server(), this.initiator, null);
     }
 
     private ActionResult evalPlayerAssert(FakePlayerController controller, List<String> args) {
@@ -939,7 +954,17 @@ public final class ScriptRunner {
                     }
                     value = String.valueOf(stateValue);
                 } else {
-                    return ActionResult.failed("unknown capture field: " + field);
+                    String pluginValue;
+                    try {
+                        pluginValue = com.lisheng.exfakeplayer.server.plugin.PluginManager
+                                .captureValue(controller, field);
+                    } catch (Throwable t) {
+                        return ActionResult.failed("capture provider for '" + field + "' failed: " + t);
+                    }
+                    if (pluginValue == null) {
+                        return ActionResult.failed("unknown capture field: " + field);
+                    }
+                    value = pluginValue;
                 }
             }
         }

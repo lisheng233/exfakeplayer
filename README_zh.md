@@ -222,6 +222,64 @@ MinecraftForge.EVENT_BUS.addListener((FakePlayerActionEvent e) ->
 
 ---
 
+## 测试扩展 SPI（插件）
+
+其他模组无需修改本框架源码，即可通过 `com.lisheng.exfakeplayer.api.test.ExFakePlayerTestPlugin` 扩展
+动作/断言/capture/夹具。加载方式（可同时使用，按 `id()` 去重）：
+
+- **Forge 事件**：在 `MinecraftForge.EVENT_BUS` 监听 `ExFakePlayerTestPluginEvent`
+  （在 `ServerStartingEvent` 阶段发布一次，早于任何命令/脚本执行）：
+  ```java
+  @Mod.EventBusSubscriber(modid = "mymod", bus = Mod.EventBusSubscriber.Bus.FORGE)
+  public final class MyEvents {
+      @SubscribeEvent
+      public static void onTestPlugins(ExFakePlayerTestPluginEvent event) {
+          event.register(new MyTestPlugin());
+      }
+  }
+  ```
+- **ServiceLoader**：在 jar 内提供
+  `META-INF/services/com.lisheng.exfakeplayer.api.test.ExFakePlayerTestPlugin`，内容为实现类全限定名
+  （public 无参构造器）。
+
+插件在 `TestExtensions` 上注册：
+
+```java
+public final class MyTestPlugin implements ExFakePlayerTestPlugin {
+    public String id() { return "mymod-tests"; }
+
+    public void register(TestExtensions x) {
+        x.action("mymod:heal", (ctx, args) -> {
+              ctx.player().setHealth(ctx.player().getMaxHealth());
+              return ActionResult.success("healed");
+          })
+         .capture("mymod:", (ctx, key) -> switch (key) {           // capture hp bot mymod:health
+              case "health" -> Float.toString(ctx.player().getHealth());
+              default -> throw new IllegalArgumentException("unknown key " + key);
+          })
+         .assertion("mymodhp", (ctx, args) -> {                     // assert mymodhp bot > 10
+              // args = [player, op, value]；服务器级断言时 ctx.player() 为 null
+              return ActionResult.success("ok");
+          })
+         .fixture("mymodmark", (ctx, args) -> ActionResult.success("fixture done")); // fixture mymodmark
+    }
+}
+```
+
+内置动作/断言/夹具优先；插件建议使用带命名空间的名字（如 `mymod:xxx`）避免冲突。
+`examples/plugin-demo/` 是一个完整可构建的示例插件 mod（同时用事件与 ServiceLoader 注册动作/capture/断言/夹具）；
+`fabaokuozhan` 联调本身就是该 SPI 的一个插件（`fabaobind/fabaounbind/fabaostatus`、`fabao:stage`、
+`assert fabao stage ...`），模组未安装时自动跳过。
+
+构建示例（需要 `examples/yvanchuxiuzhen/README.md` 中说明的 official 映射 dev jar）：
+
+```bash
+JAVA_HOME=<JDK17> ./gradlew -p examples/plugin-demo jar
+# 然后把 examples/plugin-demo/build/libs/efp-plugin-demo-0.1.0.jar 复制到 <server>/mods/
+```
+
+---
+
 ## 脚本 DSL
 
 脚本目录：`<serverDir>/exfakeplayer/scripts/`，扩展名 `.exfp`。运行时结果写入 `scripts/results/<runId>.log`。
@@ -291,7 +349,7 @@ log tick=${tick} rand=${rand:1:100}
   例：`bot1 render`、`bot1 render obj`、`bot1 render 384 front,top`、`bot1 render other_bot views 512`
 - 失败策略：默认遇到失败立即停止（`/efp script run <file>`）；`/efp script run <file> continue` 继续执行。
 
-示例：`examples/yvanchuxiuzhen/fabao_skill_damage.exfp`（实体血量/效果断言）、`examples/yvanchuxiuzhen/fabao_skill_p02.exfp`（useair / sneak / cooldown clear / pdset 连续技能测试）、`examples/yvanchuxiuzhen/lianqi_assert.exfp`（方块 NBT / 容器槽位断言 + blockdata/containerset）、`examples/yvanchuxiuzhen/fixture_smoke.exfp`（fixture/cleanup，连续运行两次结果一致）。
+示例：`examples/yvanchuxiuzhen/fabao_skill_damage.exfp`（实体血量/效果断言）、`examples/yvanchuxiuzhen/fabao_skill_p02.exfp`（useair / sneak / cooldown clear / pdset 连续技能测试）、`examples/yvanchuxiuzhen/lianqi_assert.exfp`（方块 NBT / 容器槽位断言 + blockdata/containerset）、`examples/yvanchuxiuzhen/fixture_smoke.exfp`（fixture/cleanup，连续运行两次结果一致）、`examples/yvanchuxiuzhen/plugin_demo.exfp` + `examples/plugin-demo/`（测试扩展 SPI 示例插件 mod）。
 
 示例脚本已放在 `examples/demo.exfp`、`examples/gui_advanced.exfp`（GUI 拖拽/光标丢弃/interactAt）、`examples/wait_until_demo/*.exfp` 与 `run/exfakeplayer/scripts/`，服务器内执行 `/efp script run demo.exfp` 即可。
 
@@ -355,16 +413,19 @@ log tick=${tick} rand=${rand:1:100}
 ├─ src/main/java/com/lisheng/exfakeplayer/
 │  ├─ ExFakePlayerMod.java          主类（命令/tick/生命周期）
 │  ├─ api/                          公共 API（spawn/get/execute/ActionResult/事件）
+│  │  └─ test/                      测试扩展 SPI（ExFakePlayerTestPlugin/TestExtensions/TestContext/事件）
 │  ├─ command/ExFakePlayerCommand   /efp 命令树
 │  ├─ server/
 │  │  ├─ FakePlayerManager          注册表与 spawn/remove
 │  │  ├─ FakePlayerController       玩家门面（tick/调度/历史）
 │  │  ├─ SimulatedClient            模拟客户端（Clientbound 捕获/传送 ack）
 │  │  ├─ ServerDiagnostics          diag/recipecheck
-│  │  ├─ action/                    按键/动作/挖掘/GUI/调度器/分发表
+│  │  ├─ action/                    按键/动作/挖掘/GUI/夹具/调度器/分发表
 │  │  ├─ dump/                      NBT/反射/capability/内存 dump
+│  │  ├─ integration/               可选模组集成（FabaoIntegration/FabaoTestPlugin）
+│  │  ├─ plugin/                    测试插件注册表（ServiceLoader + Forge 事件）
 │  │  └─ script/                    DSL 解析/执行/管理
 │  └─ client/                       客户端命令、离屏五视图、OBJ 导出
-├─ examples/demo.exfp               示例脚本
+├─ examples/                        示例脚本 + 修仙联调 + plugin-demo 示例插件 mod
 └─ _test/                           RCON 测试脚本（rcon.cjs / run_selftest.sh）
 ```

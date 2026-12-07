@@ -303,9 +303,17 @@ public final class ActionDispatcher {
                     }
                     case "player":
                         return actions.fixtures().resetPlayer();
-                    default:
+                    default: {
+                        var pluginFixture = com.lisheng.exfakeplayer.server.plugin.PluginManager
+                                .fixture(args.get(0));
+                        if (pluginFixture != null) {
+                            return pluginFixture.apply(
+                                    com.lisheng.exfakeplayer.server.plugin.PluginManager.contextFor(controller),
+                                    args.subList(1, args.size()));
+                        }
                         return ActionResult.failed("unknown fixture: " + args.get(0)
-                                + " (use platform|arena|player)");
+                                + " (use platform|arena|player, or a registered plugin fixture)");
+                    }
                 }
             }
             case "cleanup": {
@@ -365,12 +373,6 @@ public final class ActionDispatcher {
                 require(args, 1, "pickitem <inventorySlot>");
                 return actions.pickItem(Integer.parseInt(args.get(0)));
             }
-            case "fabaobind":
-                return com.lisheng.exfakeplayer.server.integration.FabaoIntegration.bind(controller);
-            case "fabaounbind":
-                return com.lisheng.exfakeplayer.server.integration.FabaoIntegration.unbind(controller);
-            case "fabaostatus":
-                return com.lisheng.exfakeplayer.server.integration.FabaoIntegration.status(controller);
             case "gamemode": {
                 require(args, 1, "gamemode <survival|creative|adventure|spectator>");
                 return actions.setGameMode(args.get(0));
@@ -487,8 +489,15 @@ public final class ActionDispatcher {
                 boolean enabled = args.isEmpty() || Boolean.parseBoolean(args.get(0));
                 return actions.op(enabled);
             }
-            default:
+            default: {
+                var pluginAction = com.lisheng.exfakeplayer.server.plugin.PluginManager.action(normalized);
+                if (pluginAction != null) {
+                    return pluginAction.execute(
+                            com.lisheng.exfakeplayer.server.plugin.PluginManager.contextFor(controller),
+                            args);
+                }
                 return ActionResult.failed("unknown action: " + action);
+            }
         }
     }
 

@@ -1,0 +1,24 @@
+plugins {
+    id 'eclipse'
+    id 'net.minecraftforge.gradle' version '[6.0.16,6.2)'
+}
+
+version = '0.1.0'
+group = 'com.example.efpplugin'
+archivesBaseName = 'efp-plugin-demo'
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+minecraft {
+    mappings channel: 'official', version: '1.20.1'
+}
+
+dependencies {
+    minecraft 'net.minecraftforge:forge:1.20.1-47.3.0'
+    // 只依赖 Ex Fake Player 的 public API；运行时由整合环境提供该模组
+    implementation files('../../build/exfakeplayer-devmod.jar')
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
