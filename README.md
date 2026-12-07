@@ -161,13 +161,20 @@ Statements:
 - Variables: `set`, `calc` (arithmetic `+ - * / %`, parentheses), `capture <var> <player> <field>`
   - capture fields: `x/y/z/yaw/pitch/health/food/xp/selectedslot/vehicle`, `slot:<item>`, `count:<item>`, `state:<snapshotKey>`, `pd:<persistentDataKey>`, `cap:<capabilityNameContains>.<field>` (getter first)
   - substitution: `${name}` (undefined fails the script), `${tick}`, `${rand:min:max}`
+- World observation (no `/data get` needed):
+  - `capture <var> e:<selector> health|alive|type|name|x|y|z|effect:<effectId>|effectamp:<effectId>` — vanilla target selectors like `@e[tag=boss,limit=1]`; `effect:` returns remaining ticks (0 if absent), `effectamp:` the amplifier (-1 if absent)
+  - `capture <var> block <x> <y> <z> <nbtPath>` — block-entity NBT including `ForgeData`, dot keys and `[n]` list indices, e.g. `ForgeData.craftSuccess`, `Items[0].id`
+  - `capture <var> container <x> <y> <z> <slot>` — item id in a container slot (`minecraft:air` when empty)
+  - `assert entity <selector> exists|health <op> <v>|effect <effectId> <op> <ticks>` — failure messages always print the actual value
+  - `assert blocknbt <x> <y> <z> <nbtPath> [<op>] <value>` — numeric compare when both sides parse as numbers, else `= == != contains`
+  - `assert container <x> <y> <z> <slot> <itemId|empty>`
 - Loops: `loop <count> [as <var>] { ... }`
-- Conditional wait: `waituntil <player> <condition...> [timeout <ticks>]`, `waituntil block <x y z> <id> [timeout]`, or `<player> waituntil <condition...>`
+- Conditional wait: `waituntil <player> <condition...> [timeout <ticks>]`, `waituntil block|blocknbt|entity|container|var <condition...> [timeout]`, or `<player> waituntil <condition...>`
 - Player assertions: `assert alive|dead|held <item>|inv <item> [count]|slot <i> <item>|menuslot <i> <item>|cursor <empty|itemId>|menu <name>|health <op> <v>|pos <x y z> [tol]|block <x y z> <id>|cap <name>|riding [type]|notriding|chat <text...>`
 - Render actions (client must be online): `render [target] [views|obj] [size] [front,left,...]`
 - Fail policy: stop at first failure by default; `/efp script run <file> continue` to keep going.
 
-Examples: `examples/demo.exfp`, `examples/gui_advanced.exfp` (drag / cursor drop / interactAt), `examples/wait_until_demo/`, `examples/render_test.exfp`.
+Examples: `examples/demo.exfp`, `examples/gui_advanced.exfp` (drag / cursor drop / interactAt), `examples/wait_until_demo/`, `examples/render_test.exfp`, `examples/yvanchuxiuzhen/fabao_skill_damage.exfp` (entity health/effect asserts), `examples/yvanchuxiuzhen/lianqi_assert.exfp` (block NBT / container slot asserts).
 
 ---
 

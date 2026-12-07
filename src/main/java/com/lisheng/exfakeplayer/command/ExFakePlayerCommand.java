@@ -508,6 +508,8 @@ public final class ExFakePlayerCommand {
                 "/efp dump <name> [full|nbt|cap|mem|state|history]",
                 "/efp run <name> <action ...>      万能动作通道",
                 "/efp script run <file> | list | status | stop <runId>",
+                "/efp script 观测：capture <var> e:<selector> health|effect:<id> | block <pos> <nbtPath> | container <pos> <slot>",
+                "/efp script 断言：assert entity <selector> health|effect|exists ... | assert blocknbt <pos> <path> <op> <value> | assert container <pos> <slot> <item>",
                 "/efp selftest                     内置自动化验收脚本",
                 "客户端渲染导出：/efpclient render views <player> | /efpclient render obj <player>"
         };

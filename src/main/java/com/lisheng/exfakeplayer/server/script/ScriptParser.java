@@ -22,6 +22,10 @@ import java.util.List;
  * set targetX 10
  * calc targetX ${targetX} + 1      四则运算（+ - * / % 与括号）
  * capture px bot1 x                读取玩家字段到变量（x/y/z/yaw/pitch/health/food/slot:item/count:item/state:key）
+ * capture hp e:@e[tag=boss,limit=1] health        读取实体生命值（支持原版目标选择器）
+ * capture burn e:@e[tag=boss,limit=1] effect:minecraft:poison  效果剩余 tick（effectamp: 读等级）
+ * capture cs block 10 64 5 ForgeData.craftSuccess 读取方块实体 NBT（点号路径、[n] 列表下标）
+ * capture out container 10 64 5 6 读取容器槽位物品 id
  * loop 3 as i {                    循环变量 i = 0,1,2
  *   bot1 chat iter ${i}
  * }
@@ -29,6 +33,7 @@ import java.util.List;
  * # 条件等待（复用断言条件；默认 600 tick 超时）
  * bot1 waituntil pos 10 64 10 1.0 timeout 200
  * waituntil block 10 63 5 minecraft:stone timeout 100
+ * waituntil blocknbt 10 64 5 ForgeData.kaishi = 0 timeout 100
  * waituntil bot1 alive timeout 100
  * </pre>
  */
@@ -193,10 +198,14 @@ public final class ScriptParser {
                 requireArgs(args, 2, node.line, "calc <name> <expression...>");
                 return new ScriptOp(OpType.CALC, args, node.line);
             case "capture":
-                requireArgs(args, 3, node.line, "capture <var> <player> <field>");
+                requireArgs(args, 3, node.line, "capture <var> <player> <field>"
+                        + " | capture <var> e:<selector> <field>"
+                        + " | capture <var> block <x> <y> <z> <nbtPath>"
+                        + " | capture <var> container <x> <y> <z> <slot>");
                 return new ScriptOp(OpType.CAPTURE, args, node.line);
             case "waituntil":
-                requireArgs(args, 1, node.line, "waituntil <player> <condition...> | waituntil block <x y z id> [timeout ticks]");
+                requireArgs(args, 1, node.line, "waituntil <player> <condition...>"
+                        + " | waituntil block|blocknbt|entity|container|var <condition...> [timeout ticks]");
                 return new ScriptOp(OpType.WAIT_UNTIL, args, node.line);
             default:
                 if (tokens.size() < 2) {

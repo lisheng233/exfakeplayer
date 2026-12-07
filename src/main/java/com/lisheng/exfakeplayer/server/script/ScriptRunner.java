@@ -6,15 +6,31 @@ import com.lisheng.exfakeplayer.api.ActionResult;
 import com.lisheng.exfakeplayer.server.FakePlayerController;
 import com.lisheng.exfakeplayer.server.FakePlayerManager;
 import com.lisheng.exfakeplayer.server.action.ActionDispatcher;
+import com.mojang.brigadier.StringReader;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.arguments.selector.EntitySelector;
+import net.minecraft.commands.arguments.selector.EntitySelectorParser;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NumericTag;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
@@ -363,7 +379,9 @@ public final class ScriptRunner {
     }
 
     private ActionResult evaluateWaitUntil(List<String> args) {
-        if (args.get(0).equalsIgnoreCase("block")) {
+        String head = args.get(0).toLowerCase(Locale.ROOT);
+        if (head.equals("block") || head.equals("blocknbt") || head.equals("entity")
+                || head.equals("container") || head.equals("var")) {
             return this.evalServerAssert(args);
         }
         String playerName = args.get(0);
@@ -470,7 +488,9 @@ public final class ScriptRunner {
 
     private ActionResult evalServerAssert(List<String> args) {
         if (args.isEmpty()) {
-            return ActionResult.failed("usage: assert block <x> <y> <z> <blockId> | assert var <name> <expected>");
+            return ActionResult.failed("usage: assert block <x> <y> <z> <blockId> | assert var <name> <expected>"
+                    + " | assert entity <selector> health <op> <value> | assert blocknbt <x> <y> <z> <path> <op> <value>"
+                    + " | assert container <x> <y> <z> <slot> <itemId>");
         }
         ServerLevel level = this.initiator != null ? this.initiator.getLevel() : this.manager.server().overworld();
         switch (args.get(0).toLowerCase(Locale.ROOT)) {
@@ -524,6 +544,153 @@ public final class ScriptRunner {
                 }
                 return equal ? ActionResult.success("var " + args.get(1) + " = " + actual)
                         : ActionResult.failed("var " + args.get(1) + " is '" + actual + "' instead of '" + expected + "'");
+            }
+            case "entity": {
+                if (args.size() < 3) {
+                    return ActionResult.failed("usage: assert entity <selector> health <op> <value>"
+                            + " | assert entity <selector> effect <effectId> <op> <ticks>"
+                            + " | assert entity <selector> exists");
+                }
+                String selectorText = args.get(1);
+                String field = args.get(2).toLowerCase(Locale.ROOT);
+                if (field.equals("exists")) {
+                    int count;
+                    try {
+                        count = countSelectorMatches(selectorText, this.observationSource());
+                    } catch (IllegalArgumentException e) {
+                        return ActionResult.failed(e.getMessage());
+                    }
+                    return count > 0
+                            ? ActionResult.success("selector " + selectorText + " matched " + count + " entities")
+                            : ActionResult.failed("selector " + selectorText + " matched no entities");
+                }
+                Entity entity;
+                try {
+                    entity = resolveSingleEntity(selectorText, this.observationSource());
+                } catch (IllegalArgumentException e) {
+                    return ActionResult.failed(e.getMessage());
+                }
+                if (field.equals("health")) {
+                    if (args.size() < 5) {
+                        return ActionResult.failed("usage: assert entity <selector> health <op> <value>");
+                    }
+                    if (!(entity instanceof LivingEntity living)) {
+                        return ActionResult.failed("entity " + selectorText + " is not a LivingEntity");
+                    }
+                    double expected;
+                    try {
+                        expected = Double.parseDouble(args.get(4));
+                    } catch (NumberFormatException e) {
+                        return ActionResult.failed("invalid health value: " + args.get(4));
+                    }
+                    return compareNumeric("entity " + selectorText + " health", living.getHealth(), args.get(3), expected);
+                }
+                if (field.equals("effect")) {
+                    if (args.size() < 6) {
+                        return ActionResult.failed("usage: assert entity <selector> effect <effectId> <op> <durationTicks>");
+                    }
+                    MobEffect effect;
+                    try {
+                        effect = resolveEffect(args.get(3));
+                    } catch (IllegalArgumentException e) {
+                        return ActionResult.failed(e.getMessage());
+                    }
+                    if (!(entity instanceof LivingEntity living)) {
+                        return ActionResult.failed("entity " + selectorText + " is not a LivingEntity");
+                    }
+                    MobEffectInstance instance = living.getEffect(effect);
+                    int duration = instance == null ? 0 : instance.getDuration();
+                    int amplifier = instance == null ? -1 : instance.getAmplifier();
+                    double expected;
+                    try {
+                        expected = Double.parseDouble(args.get(5));
+                    } catch (NumberFormatException e) {
+                        return ActionResult.failed("invalid duration value: " + args.get(5));
+                    }
+                    ActionResult result = compareNumeric("entity " + selectorText + " effect " + args.get(3) + " duration",
+                            duration, args.get(4), expected);
+                    return result.isSuccess()
+                            ? ActionResult.success("entity " + selectorText + " has " + args.get(3)
+                                    + " for " + duration + " ticks (amp " + amplifier + ")")
+                            : result;
+                }
+                return ActionResult.failed("unknown entity assert field: " + args.get(2) + " (use health|effect|exists)");
+            }
+            case "blocknbt": {
+                if (args.size() < 5) {
+                    return ActionResult.failed("usage: assert blocknbt <x> <y> <z> <nbtPath> [<op>] <value>");
+                }
+                BlockPos pos;
+                try {
+                    pos = parseBlockPos(args, 1);
+                } catch (IllegalArgumentException e) {
+                    return ActionResult.failed(e.getMessage());
+                }
+                String path = args.get(4);
+                String op;
+                String expectedText;
+                if (args.size() >= 7) {
+                    op = args.get(5);
+                    expectedText = String.join(" ", args.subList(6, args.size()));
+                } else if (args.size() == 6) {
+                    op = "=";
+                    expectedText = args.get(5);
+                } else {
+                    return ActionResult.failed("usage: assert blocknbt <x> <y> <z> <nbtPath> <op> <value>");
+                }
+                BlockEntity blockEntity = level.getBlockEntity(pos);
+                if (blockEntity == null) {
+                    return ActionResult.failed("no block entity at " + pos.toShortString());
+                }
+                Tag tag;
+                try {
+                    tag = navigateNbt(blockEntityTag(blockEntity), path);
+                } catch (IllegalArgumentException e) {
+                    return ActionResult.failed("blocknbt " + pos.toShortString() + " " + path + ": " + e.getMessage());
+                }
+                return compareText("blocknbt " + pos.toShortString() + " " + path, nbtToText(tag), op, expectedText);
+            }
+            case "container": {
+                if (args.size() < 6) {
+                    return ActionResult.failed("usage: assert container <x> <y> <z> <slot> <itemId|empty>");
+                }
+                BlockPos pos;
+                try {
+                    pos = parseBlockPos(args, 1);
+                } catch (IllegalArgumentException e) {
+                    return ActionResult.failed(e.getMessage());
+                }
+                int slot;
+                try {
+                    slot = Integer.parseInt(args.get(4));
+                } catch (NumberFormatException e) {
+                    return ActionResult.failed("invalid container slot: " + args.get(4));
+                }
+                BlockEntity blockEntity = level.getBlockEntity(pos);
+                if (blockEntity == null) {
+                    return ActionResult.failed("no block entity at " + pos.toShortString());
+                }
+                if (!(blockEntity instanceof Container container)) {
+                    return ActionResult.failed("block entity at " + pos.toShortString()
+                            + " is not a container (" + blockEntity.getClass().getSimpleName() + ")");
+                }
+                if (slot < 0 || slot >= container.getContainerSize()) {
+                    return ActionResult.failed("container slot " + slot + " out of range (0-"
+                            + (container.getContainerSize() - 1) + ")");
+                }
+                ItemStack stack = container.getItem(slot);
+                String actual = stack.isEmpty() ? "minecraft:air"
+                        : BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+                String expected = args.get(5);
+                boolean expectEmpty = expected.equalsIgnoreCase("empty")
+                        || expected.equalsIgnoreCase("air") || expected.equals("minecraft:air");
+                boolean ok = expectEmpty ? stack.isEmpty() : actual.equals(normalizeItemId(expected));
+                String amount = stack.isEmpty() ? "" : " x" + stack.getCount();
+                return ok
+                        ? ActionResult.success("container " + pos.toShortString() + " slot " + slot
+                                + " is " + actual + amount)
+                        : ActionResult.failed("container " + pos.toShortString() + " slot " + slot
+                                + " is " + actual + amount + ", expected " + expected);
             }
             default:
                 return ActionResult.failed("unknown server assert: " + args.get(0));
@@ -720,6 +887,15 @@ public final class ScriptRunner {
     private ActionResult capture(List<String> args) {
         String varName = args.get(0);
         String playerName = args.get(1);
+        if (playerName.startsWith("e:")) {
+            return this.captureEntity(varName, playerName.substring(2), args.subList(2, args.size()));
+        }
+        if (playerName.equalsIgnoreCase("block")) {
+            return this.captureBlockNbt(varName, args);
+        }
+        if (playerName.equalsIgnoreCase("container")) {
+            return this.captureContainer(varName, args);
+        }
         String field = args.get(2);
         FakePlayerController controller = FakePlayerManager.get(this.manager.server()).get(playerName);
         if (controller == null) {
@@ -813,6 +989,353 @@ public final class ScriptRunner {
                     ((net.minecraft.nbt.StringTag) tag).getAsString();
             default -> tag.toString();
         };
+    }
+
+    // ------------------------------------------------------------------
+    // 实体 / 方块实体 / 容器观测
+    // ------------------------------------------------------------------
+
+    private CommandSourceStack observationSource() {
+        return this.initiator != null ? this.initiator : this.manager.server().createCommandSourceStack();
+    }
+
+    private static EntitySelector parseSelector(String selectorText) {
+        try {
+            StringReader reader = new StringReader(selectorText);
+            EntitySelector selector = new EntitySelectorParser(reader, true).parse();
+            if (reader.canRead()) {
+                throw new IllegalArgumentException("trailing characters after entity selector: '"
+                        + reader.getRemaining() + "'");
+            }
+            return selector;
+        } catch (CommandSyntaxException e) {
+            throw new IllegalArgumentException("invalid entity selector '" + selectorText + "': " + e.getMessage());
+        }
+    }
+
+    private static Entity resolveSingleEntity(String selectorText, CommandSourceStack source) {
+        EntitySelector selector = parseSelector(selectorText);
+        try {
+            return selector.findSingleEntity(source);
+        } catch (CommandSyntaxException e) {
+            throw new IllegalArgumentException("entity selector '" + selectorText
+                    + "' found no single match: " + e.getMessage());
+        }
+    }
+
+    private static int countSelectorMatches(String selectorText, CommandSourceStack source) {
+        try {
+            return parseSelector(selectorText).findEntities(source).size();
+        } catch (CommandSyntaxException e) {
+            throw new IllegalArgumentException("entity selector '" + selectorText + "' failed: " + e.getMessage());
+        }
+    }
+
+    private static MobEffect resolveEffect(String id) {
+        ResourceLocation key;
+        try {
+            key = new ResourceLocation(id);
+        } catch (Exception e) {
+            throw new IllegalArgumentException("invalid effect id: " + id);
+        }
+        MobEffect effect = BuiltInRegistries.MOB_EFFECT.get(key);
+        if (effect == null) {
+            throw new IllegalArgumentException("unknown effect: " + id);
+        }
+        return effect;
+    }
+
+    /**
+     * capture &lt;var&gt; e:&lt;selector&gt; health|alive|type|name|x|y|z
+     * | effect:&lt;effectId&gt;（持续时间 tick）
+     * | effectamp:&lt;effectId&gt;（等级；无效果时 -1）
+     */
+    private ActionResult captureEntity(String varName, String selectorText, List<String> rest) {
+        if (rest.isEmpty()) {
+            return ActionResult.failed("usage: capture <var> e:<selector> "
+                    + "health|alive|type|name|x|y|z|effect:<effectId>|effectamp:<effectId>");
+        }
+        Entity entity;
+        try {
+            entity = resolveSingleEntity(selectorText, this.observationSource());
+        } catch (IllegalArgumentException e) {
+            return ActionResult.failed(e.getMessage());
+        }
+        String field = rest.get(0);
+        String lower = field.toLowerCase(Locale.ROOT);
+        String value;
+        String detail = "";
+        switch (lower) {
+            case "x" -> value = formatNumber(entity.getX());
+            case "y" -> value = formatNumber(entity.getY());
+            case "z" -> value = formatNumber(entity.getZ());
+            case "type" -> value = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType()).toString();
+            case "name" -> value = entity.getName().getString();
+            case "alive" -> value = entity.isAlive() ? "1" : "0";
+            case "health" -> {
+                if (!(entity instanceof LivingEntity living)) {
+                    return ActionResult.failed("entity " + selectorText + " is not a LivingEntity");
+                }
+                value = formatNumber(living.getHealth());
+            }
+            default -> {
+                boolean amplifier = lower.startsWith("effectamp:");
+                if (!amplifier && !lower.startsWith("effect:")) {
+                    return ActionResult.failed("unknown entity capture field: " + field);
+                }
+                String effectId = field.substring(amplifier ? "effectamp:".length() : "effect:".length());
+                MobEffect effect;
+                try {
+                    effect = resolveEffect(effectId);
+                } catch (IllegalArgumentException e) {
+                    return ActionResult.failed(e.getMessage());
+                }
+                if (!(entity instanceof LivingEntity living)) {
+                    return ActionResult.failed("entity " + selectorText + " is not a LivingEntity");
+                }
+                MobEffectInstance instance = living.getEffect(effect);
+                if (amplifier) {
+                    value = Integer.toString(instance == null ? -1 : instance.getAmplifier());
+                } else {
+                    value = Integer.toString(instance == null ? 0 : instance.getDuration());
+                    detail = " (amp " + (instance == null ? -1 : instance.getAmplifier()) + ")";
+                }
+            }
+        }
+        this.variables.put(varName, value);
+        this.logLine("capture " + varName + " = " + value
+                + "  (e:" + selectorText + " " + field + detail + ")");
+        return ActionResult.success("captured " + varName + " = " + value);
+    }
+
+    /**
+     * capture &lt;var&gt; block &lt;x&gt; &lt;y&gt; &lt;z&gt; &lt;nbtPath&gt;
+     * NBT 路径使用点号访问 compound、[n] 访问 list 下标，如 ForgeData.craftSuccess、Items[0].id。
+     */
+    private ActionResult captureBlockNbt(String varName, List<String> args) {
+        if (args.size() < 6) {
+            return ActionResult.failed("usage: capture <var> block <x> <y> <z> <nbtPath>");
+        }
+        BlockPos pos;
+        try {
+            pos = parseBlockPos(args, 2);
+        } catch (IllegalArgumentException e) {
+            return ActionResult.failed(e.getMessage());
+        }
+        String path = args.get(5);
+        ServerLevel level = this.observationLevel();
+        BlockEntity blockEntity = level.getBlockEntity(pos);
+        if (blockEntity == null) {
+            return ActionResult.failed("no block entity at " + pos.toShortString());
+        }
+        Tag tag;
+        try {
+            tag = navigateNbt(blockEntityTag(blockEntity), path);
+        } catch (IllegalArgumentException e) {
+            return ActionResult.failed("blocknbt " + pos.toShortString() + " " + path + ": " + e.getMessage());
+        }
+        String value = nbtToText(tag);
+        this.variables.put(varName, value);
+        this.logLine("capture " + varName + " = " + value
+                + "  (block " + pos.toShortString() + " " + path + ")");
+        return ActionResult.success("captured " + varName + " = " + value);
+    }
+
+    /**
+     * capture &lt;var&gt; container &lt;x&gt; &lt;y&gt; &lt;z&gt; &lt;slot&gt;（返回物品 id，空槽为 minecraft:air）
+     */
+    private ActionResult captureContainer(String varName, List<String> args) {
+        if (args.size() < 6) {
+            return ActionResult.failed("usage: capture <var> container <x> <y> <z> <slot>");
+        }
+        BlockPos pos;
+        try {
+            pos = parseBlockPos(args, 2);
+        } catch (IllegalArgumentException e) {
+            return ActionResult.failed(e.getMessage());
+        }
+        int slot;
+        try {
+            slot = Integer.parseInt(args.get(5));
+        } catch (NumberFormatException e) {
+            return ActionResult.failed("invalid container slot: " + args.get(5));
+        }
+        BlockEntity blockEntity = this.observationLevel().getBlockEntity(pos);
+        if (blockEntity == null) {
+            return ActionResult.failed("no block entity at " + pos.toShortString());
+        }
+        if (!(blockEntity instanceof Container container)) {
+            return ActionResult.failed("block entity at " + pos.toShortString()
+                    + " is not a container (" + blockEntity.getClass().getSimpleName() + ")");
+        }
+        if (slot < 0 || slot >= container.getContainerSize()) {
+            return ActionResult.failed("container slot " + slot + " out of range (0-"
+                    + (container.getContainerSize() - 1) + ")");
+        }
+        ItemStack stack = container.getItem(slot);
+        String value = stack.isEmpty() ? "minecraft:air"
+                : BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+        this.variables.put(varName, value);
+        this.logLine("capture " + varName + " = " + value
+                + (stack.isEmpty() ? "" : " x" + stack.getCount())
+                + "  (container " + pos.toShortString() + " slot " + slot + ")");
+        return ActionResult.success("captured " + varName + " = " + value);
+    }
+
+    private ServerLevel observationLevel() {
+        return this.initiator != null ? this.initiator.getLevel() : this.manager.server().overworld();
+    }
+
+    /**
+     * 方块实体完整 NBT（含 ForgeData 持久化数据）。
+     */
+    private static CompoundTag blockEntityTag(BlockEntity blockEntity) {
+        CompoundTag root = blockEntity.saveWithFullMetadata();
+        if (!root.contains("ForgeData")) {
+            CompoundTag persistent = blockEntity.getPersistentData();
+            if (!persistent.isEmpty()) {
+                root.put("ForgeData", persistent.copy());
+            }
+        }
+        return root;
+    }
+
+    private static Tag navigateNbt(CompoundTag root, String path) {
+        Tag current = root;
+        int i = 0;
+        while (i < path.length()) {
+            char c = path.charAt(i);
+            if (c == '.') {
+                i++;
+                continue;
+            }
+            if (c == '[') {
+                int end = path.indexOf(']', i);
+                if (end < 0) {
+                    throw new IllegalArgumentException("unclosed '[' in NBT path '" + path + "'");
+                }
+                String indexText = path.substring(i + 1, end).trim();
+                int index;
+                try {
+                    index = Integer.parseInt(indexText);
+                } catch (NumberFormatException e) {
+                    throw new IllegalArgumentException("invalid list index '[" + indexText
+                            + "]' in NBT path '" + path + "' (only numeric indices are supported)");
+                }
+                if (!(current instanceof ListTag list)) {
+                    throw new IllegalArgumentException("'[" + index + "]' applied to a non-list tag");
+                }
+                if (index < 0 || index >= list.size()) {
+                    throw new IllegalArgumentException("list index " + index + " out of range (size " + list.size() + ")");
+                }
+                current = list.get(index);
+                i = end + 1;
+                continue;
+            }
+            int start = i;
+            while (i < path.length() && path.charAt(i) != '.' && path.charAt(i) != '[') {
+                i++;
+            }
+            String key = path.substring(start, i);
+            if (!(current instanceof CompoundTag compound)) {
+                throw new IllegalArgumentException("key '" + key + "' applied to a non-compound tag");
+            }
+            Tag child = compound.get(key);
+            if (child == null) {
+                throw new IllegalArgumentException("key '" + key + "' not found (available: "
+                        + compound.getAllKeys() + ")");
+            }
+            current = child;
+        }
+        return current;
+    }
+
+    private static String nbtToText(Tag tag) {
+        if (tag instanceof NumericTag numeric) {
+            return formatNumber(numeric.getAsDouble());
+        }
+        if (tag instanceof StringTag string) {
+            return string.getAsString();
+        }
+        return tag.toString();
+    }
+
+    private static BlockPos parseBlockPos(List<String> args, int offset) {
+        try {
+            return new BlockPos(Integer.parseInt(args.get(offset)),
+                    Integer.parseInt(args.get(offset + 1)),
+                    Integer.parseInt(args.get(offset + 2)));
+        } catch (NumberFormatException | IndexOutOfBoundsException e) {
+            throw new IllegalArgumentException("invalid block position at argument " + offset);
+        }
+    }
+
+    private static String normalizeItemId(String id) {
+        return id.indexOf(':') >= 0 ? id : "minecraft:" + id;
+    }
+
+    private static Double parseDoubleOrNull(String text) {
+        try {
+            return Double.valueOf(text);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static ActionResult compareNumeric(String what, double actual, String op, double expected) {
+        String normalized = op.toLowerCase(Locale.ROOT);
+        boolean known = switch (normalized) {
+            case ">", "above", ">=", "<", "below", "<=", "=", "==", "!=", "<>" -> true;
+            default -> false;
+        };
+        if (!known) {
+            return ActionResult.failed("unknown operator '" + op + "' (use = == != > >= < <=)");
+        }
+        boolean ok = switch (normalized) {
+            case ">", "above" -> actual > expected;
+            case ">=" -> actual >= expected;
+            case "<", "below" -> actual < expected;
+            case "<=" -> actual <= expected;
+            case "=", "==" -> Math.abs(actual - expected) < 1e-6D;
+            case "!=", "<>" -> Math.abs(actual - expected) >= 1e-6D;
+            default -> false;
+        };
+        String actualText = formatNumber(actual);
+        String expectedText = formatNumber(expected);
+        return ok
+                ? ActionResult.success(what + " is " + actualText + " (" + op + " " + expectedText + ")")
+                : ActionResult.failed(what + " is " + actualText + ", expected " + op + " " + expectedText);
+    }
+
+    /**
+     * 文本/NBT 比较：两边都能解析为数字时按数值比较，否则支持 = == != 与 contains。
+     */
+    private static ActionResult compareText(String what, String actualText, String op, String expectedText) {
+        String normalized = op.toLowerCase(Locale.ROOT);
+        Double actualNumber = parseDoubleOrNull(actualText);
+        Double expectedNumber = parseDoubleOrNull(expectedText);
+        if (actualNumber != null && expectedNumber != null && !normalized.equals("contains")) {
+            return compareNumeric(what, actualNumber, op, expectedNumber);
+        }
+        boolean known = switch (normalized) {
+            case "=", "==", "!=", "<>", "contains" -> true;
+            default -> false;
+        };
+        if (!known) {
+            return ActionResult.failed("cannot compare '" + actualText + "' with operator '" + op
+                    + "' (non-numeric value; use = == != or contains)");
+        }
+        boolean ok = switch (normalized) {
+            case "=", "==" -> actualText.equals(expectedText);
+            case "!=", "<>" -> !actualText.equals(expectedText);
+            case "contains" -> actualText.contains(expectedText);
+            default -> false;
+        };
+        return ok
+                ? ActionResult.success(what + " is '" + actualText + "' ("
+                        + (normalized.equals("contains") ? "contains " : op + " ") + "'" + expectedText + "')")
+                : ActionResult.failed(what + " is '" + actualText + "', expected "
+                        + (normalized.equals("contains") ? "contains " : op + " ") + "'" + expectedText + "'");
     }
 
     private static int findInventorySlot(ServerPlayer player, String itemId) {

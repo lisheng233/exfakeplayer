@@ -262,8 +262,15 @@ log tick=${tick} rand=${rand:1:100}
 - 变量：`set <name> <value...>`、`calc <name> <expr...>`（+ - * / %、括号、一元正负）、`capture <var> <player> <field>`
   - capture 字段：`x/y/z/yaw/pitch/health/food/xp/selectedslot/vehicle`、`slot:<itemId>`、`count:<itemId>`、`state:<snapshotKey>`、`pd:<persistentDataKey>`、`cap:<capabilityNameContains>.<field>`（优先 getter，再反射字段；适合读模组 capability）
   - 替换：`${name}`（未定义会报错并中止）、`${tick}`（当前服务器 tick）、`${rand:min:max}`
+- 世界观测（不再需要手动 `/data get`）：
+  - `capture <var> e:<selector> health|alive|type|name|x|y|z|effect:<effectId>|effectamp:<effectId>` — 支持原版选择器如 `@e[tag=boss,limit=1]`；`effect:` 返回剩余 tick（无效果为 0），`effectamp:` 返回等级（无效果为 -1）
+  - `capture <var> block <x> <y> <z> <nbtPath>` — 读取方块实体 NBT（含 `ForgeData`），路径用点号与 `[n]` 列表下标，如 `ForgeData.craftSuccess`、`Items[0].id`
+  - `capture <var> container <x> <y> <z> <slot>` — 容器槽位物品 id（空槽为 `minecraft:air`）
+  - `assert entity <selector> exists|health <op> <value>|effect <effectId> <op> <ticks>` — 失败信息始终输出实际值
+  - `assert blocknbt <x> <y> <z> <nbtPath> [<op>] <value>` — 两侧可解析为数字时按数值比较，否则支持 `= == != contains`
+  - `assert container <x> <y> <z> <slot> <itemId|empty>`
 - 循环：`loop <count> [as <var>] { ... }`（循环变量在每次展开时通过 `set` 注入）
-- 条件等待：`waituntil <player> <条件...> [timeout <ticks>]`、`waituntil block <x y z> <blockId> [timeout <ticks>]`；也可写成玩家作用域 `<player> waituntil <条件...>`
+- 条件等待：`waituntil <player> <条件...> [timeout <ticks>]`、`waituntil block|blocknbt|entity|container|var <条件...> [timeout <ticks>]`；也可写成玩家作用域 `<player> waituntil <条件...>`
 - 变量断言：`assert var <name> <expected>`（字符串/数值相等）或 `assert var <name> <op> <value>`（`> >= < <= =`）
 - 玩家（`<name> <action ...>`）：与命令动作一致，额外支持玩家断言：
   `assert alive|dead|held <item>|inv <item> [count]|slot <i> <item>|menuslot <i> <item>|cursor <empty|itemId>|menu <name>|health <op> <value>|pos <x> <y> <z> [tol]|block <x y z> <id>|cap <name>|riding [type]|notriding|chat <text...>`
@@ -271,6 +278,8 @@ log tick=${tick} rand=${rand:1:100}
 - 渲染动作（需 runClient 在线，异步等待结果）：`render [target] [views|obj] [size] [front,left,...]`
   例：`bot1 render`、`bot1 render obj`、`bot1 render 384 front,top`、`bot1 render other_bot views 512`
 - 失败策略：默认遇到失败立即停止（`/efp script run <file>`）；`/efp script run <file> continue` 继续执行。
+
+示例：`examples/yvanchuxiuzhen/fabao_skill_damage.exfp`（实体血量/效果断言）、`examples/yvanchuxiuzhen/lianqi_assert.exfp`（方块 NBT / 容器槽位断言）。
 
 示例脚本已放在 `examples/demo.exfp`、`examples/gui_advanced.exfp`（GUI 拖拽/光标丢弃/interactAt）、`examples/wait_until_demo/*.exfp` 与 `run/exfakeplayer/scripts/`，服务器内执行 `/efp script run demo.exfp` 即可。
 
