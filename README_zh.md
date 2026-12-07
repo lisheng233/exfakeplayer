@@ -328,6 +328,7 @@ log tick=${tick} rand=${rand:1:100}
   - `assert entity <selector> exists|notexists|health <op> <value>|effect <effectId> <op> <ticks>` — 失败信息始终输出实际值
   - `assert blocknbt <x> <y> <z> <nbtPath> [<op>] <value>` — 两侧可解析为数字时按数值比较，否则支持 `= == != contains`
   - `assert container <x> <y> <z> <slot> <itemId|empty>`
+  - `assert render [player] <view> <baseline> <threshold>` — 离屏渲染单视图并与基线对比（见“视觉回归”）；无基线时自动记录
 - 循环：`loop <count> [as <var>] { ... }`（循环变量在每次展开时通过 `set` 注入）
 - 测试状态控制（玩家动作，不再手动 `/data` 或等冷却）：
   - `useair [times]` — 直接发送 `ServerboundUseItemPacket`，不做方块/实体射线，保证在空气中右键
@@ -350,7 +351,7 @@ log tick=${tick} rand=${rand:1:100}
   例：`bot1 render`、`bot1 render obj`、`bot1 render 384 front,top`、`bot1 render other_bot views 512`
 - 失败策略：默认遇到失败立即停止（`/efp script run <file>`）；`/efp script run <file> continue` 继续执行。
 
-示例：`examples/yvanchuxiuzhen/fabao_upgrade.exfp` + `fabao_skills.exfp`（P1-6 回归套件）、`examples/yvanchuxiuzhen/fabao_skill_damage.exfp`（实体血量/效果断言）、`examples/yvanchuxiuzhen/fabao_skill_p02.exfp`（useair / sneak / cooldown clear / pdset 连续技能测试）、`examples/yvanchuxiuzhen/lianqi_assert.exfp`（方块 NBT / 容器槽位断言 + blockdata/containerset）、`examples/yvanchuxiuzhen/fixture_smoke.exfp`（fixture/cleanup，连续运行两次结果一致）、`examples/yvanchuxiuzhen/plugin_demo.exfp` + `examples/plugin-demo/`（测试扩展 SPI 示例插件 mod）、`examples/ci/`（CI 套件的通过/失败/跳过示例）。
+示例：`examples/yvanchuxiuzhen/fabao_upgrade.exfp` + `fabao_skills.exfp`（P1-6 回归套件）、`examples/yvanchuxiuzhen/fabao_skill_damage.exfp`（实体血量/效果断言）、`examples/yvanchuxiuzhen/fabao_skill_p02.exfp`（useair / sneak / cooldown clear / pdset 连续技能测试）、`examples/yvanchuxiuzhen/lianqi_assert.exfp`（方块 NBT / 容器槽位断言 + blockdata/containerset）、`examples/yvanchuxiuzhen/fixture_smoke.exfp`（fixture/cleanup，连续运行两次结果一致）、`examples/yvanchuxiuzhen/plugin_demo.exfp` + `examples/plugin-demo/`（测试扩展 SPI 示例插件 mod）、`examples/ci/`（CI 套件的通过/失败/跳过示例）、`examples/visual/`（视觉基线对比示例）。
 
 ---
 
@@ -425,6 +426,32 @@ _test/run_regression.sh
 关键能力：`capture jj xiu_bot cap:IYvanchuxiuzhenData.jingjie` 直接读取模组 capability（getter 优先）、`assert chat 魔道` 断言命令反馈、`assert var pm1 >= ${pm0}` 数值比较。
 
 同目录下还有 `fabao_liandan.exfp`（法宝 + 炼丹子模组联调：本命法宝认主、状态查询、炼丹炉 GUI 打开与放料断言），实测 25/25 通过；子模组通过 `flatDir + fg.deobf` 依赖加载，详见同一 README。
+
+---
+
+## 视觉回归
+
+`assert render [player] <view> <baseline> <threshold>` 由已连接的 `runClient` 离屏渲染单个视图并与基线 PNG 比较：
+
+- 基线目录（客户端 game dir）：`exfakeplayer/baselines/<baseline>/<view>.png`；基线不存在时自动记录
+  （本次 case 以 `baselineCreated` 通过）。
+- `threshold` 为允许的差异像素占比（0.0–1.0）。比较会忽略两侧全透明像素，并按通道容差 8 判定，
+  因此 GPU 舍入 / 抗锯齿抖动不算差异（常用通过阈值 `0.005`–`0.02`）。
+- 不一致时 case 失败，并在 `exfakeplayer/renders/<player>_<timestamp>_compare/` 写出
+  `actual.png` 与 `diff.png`（差异像素标红）。JSON case 含 `actual`（差异比例）、`expected`
+  （阈值）、`actualPath`、`diffPath`、`baselinePath`。
+- 假玩家改用**稳定离线 UUID**（`OfflinePlayer:<name>`），客户端默认皮肤与 playerdata 在
+  despawn/spawn 之间保持稳定。注意 playerdata 会持久化：需要“无装备”状态时显式清空装备
+  （或用 `fixture player`）。
+- 记录基线前先渲染一次（如 `bot render views 512 front`）让客户端皮肤/纹理加载完成；
+  `examples/visual/vis_pass.exfp` 展示了这一预热步骤。
+- 需要客户端在线：以 `EFP_CLIENT_AUTOJOIN=1` 启动 `runClient`。
+
+`_test/run_visual_flow.sh` 会一次性跑完整闭环（启动服务器与自动加入的客户端 → 记录基线 → 连续两次通过
+→ 整套金甲失败示例 → 恢复装备后再次通过）。实测结果 `e1=0 e2=0 e3=1 e4=0`，失败示例产出约 31% 的
+diff 图（金甲区域标红）。
+
+示例：`examples/visual/vis_pass.exfp`、`examples/visual/vis_fail_demo.exfp`。
 
 ---
 

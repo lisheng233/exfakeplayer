@@ -228,6 +228,7 @@ Statements:
   - `assert entity <selector> exists|notexists|health <op> <v>|effect <effectId> <op> <ticks>` — failure messages always print the actual value
   - `assert blocknbt <x> <y> <z> <nbtPath> [<op>] <value>` — numeric compare when both sides parse as numbers, else `= == != contains`
   - `assert container <x> <y> <z> <slot> <itemId|empty>`
+  - `assert render [player] <view> <baseline> <threshold>` — off-screen view render + baseline diff (see "Visual regression"); a missing baseline is recorded automatically
 - Loops: `loop <count> [as <var>] { ... }`
 - Test-state control (player actions, no manual `/data` or cooldown waits):
   - `useair [times]` — always sends `ServerboundUseItemPacket` (no block/entity raycast), guaranteed in-air right click
@@ -246,7 +247,7 @@ Statements:
 - Render actions (client must be online): `render [target] [views|obj] [size] [front,left,...]`
 - Fail policy: stop at first failure by default; `/efp script run <file> continue` to keep going.
 
-Examples: `examples/demo.exfp`, `examples/gui_advanced.exfp` (drag / cursor drop / interactAt), `examples/wait_until_demo/`, `examples/render_test.exfp`, `examples/yvanchuxiuzhen/fabao_upgrade.exfp` + `fabao_skills.exfp` (P1-6 regression suite), `examples/yvanchuxiuzhen/fabao_skill_damage.exfp` (entity health/effect asserts), `examples/yvanchuxiuzhen/fabao_skill_p02.exfp` (useair / sneak / cooldown clear / pdset), `examples/yvanchuxiuzhen/lianqi_assert.exfp` (block NBT / container slot asserts + blockdata/containerset), `examples/yvanchuxiuzhen/fixture_smoke.exfp` (fixture/cleanup, idempotent double run), `examples/yvanchuxiuzhen/plugin_demo.exfp` + `examples/plugin-demo/` (test plugin SPI example mod), `examples/ci/` (pass/fail/skip demos for the CI runner).
+Examples: `examples/demo.exfp`, `examples/gui_advanced.exfp` (drag / cursor drop / interactAt), `examples/wait_until_demo/`, `examples/render_test.exfp`, `examples/yvanchuxiuzhen/fabao_upgrade.exfp` + `fabao_skills.exfp` (P1-6 regression suite), `examples/yvanchuxiuzhen/fabao_skill_damage.exfp` (entity health/effect asserts), `examples/yvanchuxiuzhen/fabao_skill_p02.exfp` (useair / sneak / cooldown clear / pdset), `examples/yvanchuxiuzhen/lianqi_assert.exfp` (block NBT / container slot asserts + blockdata/containerset), `examples/yvanchuxiuzhen/fixture_smoke.exfp` (fixture/cleanup, idempotent double run), `examples/yvanchuxiuzhen/plugin_demo.exfp` + `examples/plugin-demo/` (test plugin SPI example mod), `examples/ci/` (pass/fail/skip demos for the CI runner), `examples/visual/` (baseline-diff demos).
 
 ---
 
@@ -311,6 +312,33 @@ Sect scenarios (`sect_defense`, `recruit`) are not part of the suite yet: `yvanc
 (+ `diguoshidai`, `yvanchuxiuzhenfulu`, `yvanchujiguan`) is not part of the current dev runtime,
 and the recruit flow needs a client-packet round trip. Integrate that stack (plus a zongmen-side
 SPI action) before adding those scripts.
+
+### Visual regression
+
+`assert render [player] <view> <baseline> <threshold>` renders one view off-screen on the
+connected `runClient` and compares it with a baseline PNG:
+
+- Baselines live in the client game dir: `exfakeplayer/baselines/<baseline>/<view>.png`.
+  If the baseline is missing it is recorded automatically (the case passes with `baselineCreated`).
+- `threshold` is the allowed ratio of differing pixels (0.0–1.0). Comparison ignores fully
+  transparent pixels and uses a per-channel tolerance of 8, so GPU rounding / anti-aliasing
+  does not count as a difference (typical pass thresholds: `0.005`–`0.02`).
+- On mismatch the case fails and `actual.png` + `diff.png` (changed pixels in red) are written
+  under `exfakeplayer/renders/<player>_<timestamp>_compare/`. JSON cases carry
+  `actual` (diff ratio), `expected` (threshold), `actualPath`, `diffPath`, `baselinePath`.
+- Fake players now use **stable offline UUIDs** (`OfflinePlayer:<name>`), so the client's
+  default skin and playerdata stay stable across despawn/spawn. Playerdata persists — clear
+  equipment explicitly (or use `fixture player`) when a case must start from a bare state.
+- Render once (e.g. `bot render views 512 front`) before recording a baseline so client-side
+  skin/texture loading has settled; `examples/visual/vis_pass.exfp` shows the warm-up.
+- Requires a connected client: start `runClient` with `EFP_CLIENT_AUTOJOIN=1`.
+
+`_test/run_visual_flow.sh` runs the complete loop (starts server + auto-joining client,
+records the baseline, passes twice, runs the full-armor failure demo, then passes again).
+Verified result: `e1=0 e2=0 e3=1 e4=0`; the failure demo produced a ~31% diff image with the
+armor highlighted.
+
+Examples: `examples/visual/vis_pass.exfp`, `examples/visual/vis_fail_demo.exfp`.
 
 ---
 

@@ -305,6 +305,10 @@ public final class ScriptRunner {
                 return;
             }
             case ASSERT_SERVER: {
+                if (!args.isEmpty() && args.get(0).equalsIgnoreCase("render")) {
+                    this.startRenderAssert(op, args);
+                    return;
+                }
                 ActionResult result = this.evalServerAssert(args);
                 this.handleResult(op, "assert " + String.join(" ", args), result);
                 return;
@@ -554,13 +558,74 @@ public final class ScriptRunner {
     // 断言
     // ------------------------------------------------------------------
 
+    /**
+     * assert render [player] &lt;view&gt; &lt;baseline&gt; &lt;threshold&gt;：
+     * 由已连接的 runClient 渲染单视图并与基线比较；无基线时自动记录并视为通过。
+     */
+    private void startRenderAssert(ScriptParser.ScriptOp op, List<String> args) {
+        String description = "assert " + String.join(" ", args);
+        String playerName;
+        String view;
+        String baseline;
+        String thresholdText;
+        if (args.size() == 5) {
+            playerName = args.get(1);
+            view = args.get(2);
+            baseline = args.get(3);
+            thresholdText = args.get(4);
+        } else if (args.size() == 4) {
+            List<String> names = FakePlayerManager.get(this.manager.server()).names();
+            if (names.size() != 1) {
+                this.handleResult(op, description, ActionResult.failed(
+                        "assert render <view> <baseline> <threshold> needs exactly one fake player (found "
+                                + names.size() + "); use: assert render <player> <view> <baseline> <threshold>"));
+                return;
+            }
+            playerName = names.get(0);
+            view = args.get(1);
+            baseline = args.get(2);
+            thresholdText = args.get(3);
+        } else {
+            this.handleResult(op, description, ActionResult.failed(
+                    "usage: assert render [player] <view> <baseline> <threshold>"));
+            return;
+        }
+        double threshold;
+        try {
+            threshold = Double.parseDouble(thresholdText);
+        } catch (NumberFormatException e) {
+            this.handleResult(op, description, ActionResult.failed("invalid threshold: " + thresholdText));
+            return;
+        }
+        if (!Double.isFinite(threshold) || threshold < 0.0D || threshold > 1.0D) {
+            this.handleResult(op, description, ActionResult.failed(
+                    "threshold must be between 0.0 and 1.0 (pixel ratio), got: " + thresholdText));
+            return;
+        }
+        if (FakePlayerManager.get(this.manager.server()).get(playerName) == null) {
+            this.handleResult(op, description, ActionResult.failed("no fake player '" + playerName + "'"));
+            return;
+        }
+        this.pending = true;
+        ActionResult started = com.lisheng.exfakeplayer.server.RenderRequests.compare(
+                this.manager.server(), playerName, view, baseline, threshold, 512, result -> {
+                    this.pending = false;
+                    this.handleResult(op, description, result);
+                });
+        if (started.isFailed()) {
+            this.pending = false;
+            this.handleResult(op, description, started);
+            return;
+        }
+        this.logLine("line " + op.line() + ": " + description + " started: " + started.message());
+    }
+
     private ActionResult evalServerAssert(List<String> args) {
         if (args.isEmpty()) {
             return ActionResult.failed("usage: assert block <x> <y> <z> <blockId> | assert var <name> <expected>"
                     + " | assert entity <selector> health <op> <value> | assert blocknbt <x> <y> <z> <path> <op> <value>"
                     + " | assert container <x> <y> <z> <slot> <itemId>");
-        }
-        ServerLevel level = this.initiator != null ? this.initiator.getLevel() : this.manager.server().overworld();
+        }        ServerLevel level = this.initiator != null ? this.initiator.getLevel() : this.manager.server().overworld();
         switch (args.get(0).toLowerCase(Locale.ROOT)) {
             case "block": {
                 if (args.size() < 5) {

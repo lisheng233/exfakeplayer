@@ -8,6 +8,7 @@ import net.minecraft.server.level.ServerPlayer;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -21,7 +22,8 @@ import java.util.function.Consumer;
 public final class RenderRequests {
 
     private record Pending(String target, String type, long deadlineTick,
-                           @Nullable Consumer<ActionResult> callback) {
+                           @Nullable Consumer<ActionResult> callback,
+                           @Nullable String view, @Nullable String baseline, double threshold) {
     }
 
     private static final Map<Integer, Pending> PENDING = new HashMap<>();
@@ -49,7 +51,7 @@ public final class RenderRequests {
         int sizeClamped = Math.max(64, Math.min(2048, size <= 0 ? 512 : size));
         int requestId = NEXT_ID.getAndIncrement();
         PENDING.put(requestId, new Pending(target, normalizedType,
-                server.getTickCount() + TIMEOUT_TICKS, callback));
+                server.getTickCount() + TIMEOUT_TICKS, callback, null, null, 0.0D));
         ExFakePlayerNetwork.RenderRequestPacket packet = new ExFakePlayerNetwork.RenderRequestPacket(
                 requestId, target, normalizedType, sizeClamped, views == null ? "" : views);
         ServerPlayer receiver = clients.get(0);
@@ -68,6 +70,84 @@ public final class RenderRequests {
             }
         }
         return clients;
+    }
+
+    /**
+     * 请求客户端渲染单视图并与基线比较（基线不存在时自动记录）。
+     */
+    public static ActionResult compare(MinecraftServer server, String target, String view, String baseline,
+                                       double threshold, int size,
+                                       @Nullable Consumer<ActionResult> callback) {
+        String normalizedView = view == null ? "" : view.toLowerCase(Locale.ROOT);
+        if (!List.of("front", "back", "left", "right", "top", "iso").contains(normalizedView)) {
+            return ActionResult.failed("render view must be front|back|left|right|top|iso, got: " + view);
+        }
+        if (baseline == null || baseline.isBlank()) {
+            return ActionResult.failed("baseline name must not be blank");
+        }
+        List<ServerPlayer> clients = realClients(server);
+        if (clients.isEmpty()) {
+            return ActionResult.failed("no real client connected (start runClient with EFP_CLIENT_AUTOJOIN=1 and join this server)");
+        }
+        int sizeClamped = Math.max(64, Math.min(2048, size <= 0 ? 512 : size));
+        int requestId = NEXT_ID.getAndIncrement();
+        PENDING.put(requestId, new Pending(target, "compare",
+                server.getTickCount() + TIMEOUT_TICKS, callback, normalizedView, baseline, threshold));
+        ServerPlayer receiver = clients.get(0);
+        ExFakePlayerNetwork.sendToPlayer(receiver, new ExFakePlayerNetwork.CompareRequestPacket(
+                requestId, target, normalizedView, baseline, threshold, sizeClamped));
+        return ActionResult.started("compare request #" + requestId + " -> "
+                + receiver.getGameProfile().getName() + " (" + target
+                + " view=" + normalizedView + " baseline=" + baseline + ")");
+    }
+
+    /**
+     * 客户端视觉比较结果回传（网络线程已切回主线程）。
+     */
+    public static void onCompareResult(ExFakePlayerNetwork.CompareResultPacket result) {
+        Pending pending = PENDING.remove(result.requestId());
+        if (pending == null) {
+            return;
+        }
+        ActionResult actionResult;
+        if (!result.success()) {
+            actionResult = ActionResult.failed("client compare failed: " + result.message());
+        } else if (result.baselineCreated()) {
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("view", pending.view());
+            data.put("baseline", pending.baseline());
+            data.put("baselineCreated", true);
+            data.put("actualPath", result.actualPath());
+            data.put("baselinePath", result.baselinePath());
+            actionResult = ActionResult.success("render baseline recorded: " + pending.baseline()
+                    + "/" + pending.view() + " -> " + result.baselinePath(), data);
+        } else {
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("actual", result.difference());
+            data.put("expected", pending.threshold());
+            data.put("op", "<=");
+            data.put("view", pending.view());
+            data.put("baseline", pending.baseline());
+            data.put("actualPath", result.actualPath());
+            data.put("baselinePath", result.baselinePath());
+            if (result.diffPath() != null && !result.diffPath().isBlank()) {
+                data.put("diffPath", result.diffPath());
+            }
+            boolean ok = result.difference() <= pending.threshold();
+            String summary = String.format(Locale.ROOT, "render view=%s baseline=%s diff=%.6f (%s %.6f)",
+                    pending.view(), pending.baseline(), result.difference(),
+                    ok ? "<=" : ">", pending.threshold());
+            actionResult = ok
+                    ? ActionResult.success(summary, data)
+                    : ActionResult.failed(summary + " actual=" + result.actualPath()
+                            + (result.diffPath() == null || result.diffPath().isBlank()
+                            ? "" : " diff=" + result.diffPath()), data);
+        }
+        com.lisheng.exfakeplayer.ExFakePlayerMod.LOGGER.info("[render] compare #{} ({} {}): {}",
+                result.requestId(), pending.target(), pending.view(), actionResult.message());
+        if (pending.callback() != null) {
+            pending.callback().accept(actionResult);
+        }
     }
 
     /**

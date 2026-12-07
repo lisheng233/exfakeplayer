@@ -32,7 +32,6 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
-import java.util.UUID;
 
 /**
  * 客户端命令 /efpclient 与离屏渲染队列（在渲染线程执行 GL 操作）。
@@ -44,7 +43,11 @@ public final class ClientSetup {
     private record RenderJob(String playerName, int size, List<String> views, boolean objOnly, int requestId) {
     }
 
+    private record CompareJob(String playerName, int size, String view, String baseline, int requestId) {
+    }
+
     private static final Deque<RenderJob> JOBS = new ArrayDeque<>();
+    private static final Deque<CompareJob> COMPARE_JOBS = new ArrayDeque<>();
     private static int jobsCompleted;
     private static boolean autoTestQueued;
     private static int clientTicks;
@@ -92,6 +95,11 @@ public final class ClientSetup {
         while ((job = JOBS.poll()) != null) {
             runJob(job);
             jobsCompleted++;
+        }
+        CompareJob compareJob;
+        while ((compareJob = COMPARE_JOBS.poll()) != null) {
+            CompareRenderer.run(compareJob.playerName(), compareJob.size(), compareJob.view(),
+                    compareJob.baseline(), compareJob.requestId());
         }
     }
 
@@ -168,6 +176,24 @@ public final class ClientSetup {
         JOBS.add(new RenderJob(message.playerName(), size, viewList, objOnly, message.requestId()));
         ExFakePlayerMod.LOGGER.info("[efp] remote render request #{}: {} {} size={} views={}",
                 message.requestId(), message.playerName(), message.type(), size, viewList);
+    }
+
+    /**
+     * 服务端视觉比较请求（网络线程已切换到客户端主线程）。
+     */
+    public static void handleRemoteCompare(ExFakePlayerNetwork.CompareRequestPacket message) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) {
+            ExFakePlayerNetwork.sendToServer(new ExFakePlayerNetwork.CompareResultPacket(
+                    message.requestId(), false, "client is not in a world",
+                    0.0D, "", "", "", false));
+            return;
+        }
+        int size = Math.max(64, Math.min(2048, message.size() <= 0 ? 512 : message.size()));
+        COMPARE_JOBS.add(new CompareJob(message.playerName(), size, message.view(),
+                message.baseline(), message.requestId()));
+        ExFakePlayerMod.LOGGER.info("[efp] remote compare request #{}: {} view={} baseline={} size={}",
+                message.requestId(), message.playerName(), message.view(), message.baseline(), size);
     }
 
     private static List<String> parseViews(String views) {
@@ -268,7 +294,7 @@ public final class ClientSetup {
      * 优先使用客户端世界中的真实玩家实体（皮肤/动作已完成同步），
      * 找不到时构造离线 RemotePlayer 作为渲染替身。
      */
-    private static AbstractClientPlayer resolvePlayer(String name) {
+    static AbstractClientPlayer resolvePlayer(String name) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) {
             return null;
@@ -287,14 +313,14 @@ public final class ClientSetup {
                 return remote;
             }
         }
-        GameProfile profile = new GameProfile(UUID.nameUUIDFromBytes(name.getBytes()), name);
+        GameProfile profile = new GameProfile(com.lisheng.exfakeplayer.server.FakePlayerManager.offlineUuid(name), name);
         RemotePlayer remote = new RemotePlayer(mc.level, profile);
         remote.setPos(0.0D, mc.level.getSeaLevel() + 10.0D, 0.0D);
         remote.setYRot(0.0F);
         return remote;
     }
 
-    private static void notifyPlayer(String message) {
+    static void notifyPlayer(String message) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player != null) {
             mc.player.displayClientMessage(Component.literal(message), false);

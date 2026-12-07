@@ -26,6 +26,7 @@ import java.util.List;
  * capture burn e:@e[tag=boss,limit=1] effect:minecraft:poison  效果剩余 tick（effectamp: 读等级）
  * capture cs block 10 64 5 ForgeData.craftSuccess 读取方块实体 NBT（点号路径、[n] 列表下标）
  * capture out container 10 64 5 6 读取容器槽位物品 id
+ * assert render bot1 front ui_case 0.01   离屏渲染 + 基线对比（需 runClient 在线）
  * loop 3 as i {                    循环变量 i = 0,1,2
  *   bot1 chat iter ${i}
  * }

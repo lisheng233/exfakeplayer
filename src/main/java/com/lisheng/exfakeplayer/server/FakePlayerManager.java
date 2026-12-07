@@ -66,7 +66,7 @@ public final class FakePlayerManager {
             return ActionResult.failed("a player named '" + name + "' is already online");
         }
         ServerLevel targetLevel = level == null ? this.server.overworld() : level;
-        UUID targetUuid = uuid == null ? UUID.randomUUID() : uuid;
+        UUID targetUuid = uuid == null ? offlineUuid(name) : uuid;
         GameProfile profile = new GameProfile(targetUuid, name);
         try {
             ServerPlayer player = new ServerPlayer(this.server, targetLevel, profile);
@@ -174,5 +174,13 @@ public final class FakePlayerManager {
             controller.markRemoved();
         }
         this.players.clear();
+    }
+
+    /**
+     * 稳定的离线玩家 UUID（与离线模式规则一致）：同名假玩家跨次生成 UUID 不变，
+     * 便于客户端皮肤、ops.json、playerdata 等保持一致。
+     */
+    public static UUID offlineUuid(String name) {
+        return UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 }
