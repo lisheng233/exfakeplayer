@@ -81,6 +81,7 @@ public final class PlayerActions {
     private final FakePlayerController controller;
     private final GuiActions gui;
     private final VehicleActions vehicle;
+    private final FixtureActions fixtures;
     private int sequenceCounter = 1;
     private boolean using;
     private BlockPos activeMinePos;
@@ -92,6 +93,7 @@ public final class PlayerActions {
         this.controller = controller;
         this.gui = new GuiActions(controller, this);
         this.vehicle = new VehicleActions(controller);
+        this.fixtures = new FixtureActions(controller, this);
     }
 
     public GuiActions gui() {
@@ -100,6 +102,10 @@ public final class PlayerActions {
 
     public VehicleActions vehicle() {
         return vehicle;
+    }
+
+    public FixtureActions fixtures() {
+        return fixtures;
     }
 
     private ServerPlayer player() {

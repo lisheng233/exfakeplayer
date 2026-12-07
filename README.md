@@ -165,7 +165,7 @@ Statements:
   - `capture <var> e:<selector> health|alive|type|name|x|y|z|effect:<effectId>|effectamp:<effectId>` — vanilla target selectors like `@e[tag=boss,limit=1]`; `effect:` returns remaining ticks (0 if absent), `effectamp:` the amplifier (-1 if absent)
   - `capture <var> block <x> <y> <z> <nbtPath>` — block-entity NBT including `ForgeData`, dot keys and `[n]` list indices, e.g. `ForgeData.craftSuccess`, `Items[0].id`
   - `capture <var> container <x> <y> <z> <slot>` — item id in a container slot (`minecraft:air` when empty)
-  - `assert entity <selector> exists|health <op> <v>|effect <effectId> <op> <ticks>` — failure messages always print the actual value
+  - `assert entity <selector> exists|notexists|health <op> <v>|effect <effectId> <op> <ticks>` — failure messages always print the actual value
   - `assert blocknbt <x> <y> <z> <nbtPath> [<op>] <value>` — numeric compare when both sides parse as numbers, else `= == != contains`
   - `assert container <x> <y> <z> <slot> <itemId|empty>`
 - Loops: `loop <count> [as <var>] { ... }`
@@ -176,12 +176,17 @@ Statements:
   - `blockdata merge <x> <y> <z> <snbt>` — same effect as `/data merge block`
   - `containerset <x> <y> <z> <slot> <item> [count] [snbt]` (or `<x,y,z>` as one token) — write/clear a container slot (`empty`/`air` clears)
   - `cooldown clear [itemId|all]` — clear item cooldowns for back-to-back skill tests
+  - `fixture platform <radius>` — stone platform under the bot (clears 3 blocks above it)
+  - `fixture arena [radius]` — clear weather/time, difficulty NORMAL, `doMobSpawning/doDaylightCycle/doWeatherCycle=false`, plus an isolated platform (default radius 8)
+  - `fixture player` — reset inventory/effects/cooldowns/persistent data/health and teleport back to spawn
+  - `cleanup entities tag:<tag> | type:<entityId> | @e[...]` — discard matching entities (players are skipped)
+  - `cleanup blocks <x1> <y1> <z1> <x2> <y2> <z2>` — fill the region with air (max 32768 blocks)
 - Conditional wait: `waituntil <player> <condition...> [timeout <ticks>]`, `waituntil block|blocknbt|entity|container|var <condition...> [timeout]`, or `<player> waituntil <condition...>`
 - Player assertions: `assert alive|dead|held <item>|inv <item> [count]|slot <i> <item>|menuslot <i> <item>|cursor <empty|itemId>|menu <name>|health <op> <v>|pos <x y z> [tol]|block <x y z> <id>|cap <name>|riding [type]|notriding|chat <text...>`
 - Render actions (client must be online): `render [target] [views|obj] [size] [front,left,...]`
 - Fail policy: stop at first failure by default; `/efp script run <file> continue` to keep going.
 
-Examples: `examples/demo.exfp`, `examples/gui_advanced.exfp` (drag / cursor drop / interactAt), `examples/wait_until_demo/`, `examples/render_test.exfp`, `examples/yvanchuxiuzhen/fabao_skill_damage.exfp` (entity health/effect asserts), `examples/yvanchuxiuzhen/fabao_skill_p02.exfp` (useair / sneak / cooldown clear / pdset), `examples/yvanchuxiuzhen/lianqi_assert.exfp` (block NBT / container slot asserts + blockdata/containerset).
+Examples: `examples/demo.exfp`, `examples/gui_advanced.exfp` (drag / cursor drop / interactAt), `examples/wait_until_demo/`, `examples/render_test.exfp`, `examples/yvanchuxiuzhen/fabao_skill_damage.exfp` (entity health/effect asserts), `examples/yvanchuxiuzhen/fabao_skill_p02.exfp` (useair / sneak / cooldown clear / pdset), `examples/yvanchuxiuzhen/lianqi_assert.exfp` (block NBT / container slot asserts + blockdata/containerset), `examples/yvanchuxiuzhen/fixture_smoke.exfp` (fixture/cleanup, idempotent double run).
 
 ---
 

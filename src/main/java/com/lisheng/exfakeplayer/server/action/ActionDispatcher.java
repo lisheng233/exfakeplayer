@@ -290,6 +290,39 @@ public final class ActionDispatcher {
                 }
                 return actions.clearCooldown(args.size() > 1 ? args.get(1) : null);
             }
+            case "fixture": {
+                require(args, 1, "fixture platform <radius> | fixture arena [radius] | fixture player");
+                switch (args.get(0).toLowerCase()) {
+                    case "platform": {
+                        require(args, 2, "fixture platform <radius>");
+                        return actions.fixtures().platform(Integer.parseInt(args.get(1)));
+                    }
+                    case "arena": {
+                        int radius = args.size() > 1 ? Integer.parseInt(args.get(1)) : 8;
+                        return actions.fixtures().arena(radius);
+                    }
+                    case "player":
+                        return actions.fixtures().resetPlayer();
+                    default:
+                        return ActionResult.failed("unknown fixture: " + args.get(0)
+                                + " (use platform|arena|player)");
+                }
+            }
+            case "cleanup": {
+                require(args, 2, "cleanup entities tag:<tag> | cleanup blocks <x1> <y1> <z1> <x2> <y2> <z2>");
+                if (args.get(0).equalsIgnoreCase("entities")) {
+                    return actions.fixtures().cleanupEntities(args.get(1));
+                }
+                if (args.get(0).equalsIgnoreCase("blocks")) {
+                    require(args, 7, "cleanup blocks <x1> <y1> <z1> <x2> <y2> <z2>");
+                    BlockPos from = new BlockPos(Integer.parseInt(args.get(1)),
+                            Integer.parseInt(args.get(2)), Integer.parseInt(args.get(3)));
+                    BlockPos to = new BlockPos(Integer.parseInt(args.get(4)),
+                            Integer.parseInt(args.get(5)), Integer.parseInt(args.get(6)));
+                    return actions.fixtures().cleanupBlocks(from, to);
+                }
+                return ActionResult.failed("usage: cleanup entities tag:<tag> | cleanup blocks <x1> <y1> <z1> <x2> <y2> <z2>");
+            }
             case "rename": {
                 if (args.isEmpty()) {
                     return ActionResult.failed("usage: rename <text...>");

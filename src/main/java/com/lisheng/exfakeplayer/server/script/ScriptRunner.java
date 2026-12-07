@@ -549,20 +549,24 @@ public final class ScriptRunner {
                 if (args.size() < 3) {
                     return ActionResult.failed("usage: assert entity <selector> health <op> <value>"
                             + " | assert entity <selector> effect <effectId> <op> <ticks>"
-                            + " | assert entity <selector> exists");
+                            + " | assert entity <selector> exists|notexists");
                 }
                 String selectorText = args.get(1);
                 String field = args.get(2).toLowerCase(Locale.ROOT);
-                if (field.equals("exists")) {
+                if (field.equals("exists") || field.equals("notexists")) {
+                    boolean expectPresent = field.equals("exists");
                     int count;
                     try {
                         count = countSelectorMatches(selectorText, this.observationSource());
                     } catch (IllegalArgumentException e) {
                         return ActionResult.failed(e.getMessage());
                     }
-                    return count > 0
-                            ? ActionResult.success("selector " + selectorText + " matched " + count + " entities")
-                            : ActionResult.failed("selector " + selectorText + " matched no entities");
+                    if (expectPresent ? count > 0 : count == 0) {
+                        return ActionResult.success("selector " + selectorText + " matched " + count + " entities"
+                                + (expectPresent ? "" : " (expected none)"));
+                    }
+                    return ActionResult.failed("selector " + selectorText + " matched " + count
+                            + " entities, expected " + (expectPresent ? "at least 1" : "none"));
                 }
                 Entity entity;
                 try {

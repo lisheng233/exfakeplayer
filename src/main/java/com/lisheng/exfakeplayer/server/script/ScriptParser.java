@@ -43,6 +43,12 @@ import java.util.List;
  * bot1 blockdata merge 10 64 5 {ForgeData:{huoyan:1}}
  * bot1 containerset 10 64 5 1 minecraft:iron_ingot 2
  * bot1 cooldown clear all          清物品冷却
+ *
+ * # 测试夹具与清理（P0-3）
+ * bot1 fixture arena 8             清天气/时间/难度 + 关自然生成 + 隔离平台
+ * bot1 fixture player              重置背包/效果/冷却/pdc 并回出生点
+ * bot1 cleanup entities tag:trash  移除带 tag 的测试实体
+ * bot1 cleanup blocks 9 63 9 11 65 11  区域清为空气
  * </pre>
  */
 public final class ScriptParser {

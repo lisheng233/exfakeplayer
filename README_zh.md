@@ -266,7 +266,7 @@ log tick=${tick} rand=${rand:1:100}
   - `capture <var> e:<selector> health|alive|type|name|x|y|z|effect:<effectId>|effectamp:<effectId>` — 支持原版选择器如 `@e[tag=boss,limit=1]`；`effect:` 返回剩余 tick（无效果为 0），`effectamp:` 返回等级（无效果为 -1）
   - `capture <var> block <x> <y> <z> <nbtPath>` — 读取方块实体 NBT（含 `ForgeData`），路径用点号与 `[n]` 列表下标，如 `ForgeData.craftSuccess`、`Items[0].id`
   - `capture <var> container <x> <y> <z> <slot>` — 容器槽位物品 id（空槽为 `minecraft:air`）
-  - `assert entity <selector> exists|health <op> <value>|effect <effectId> <op> <ticks>` — 失败信息始终输出实际值
+  - `assert entity <selector> exists|notexists|health <op> <value>|effect <effectId> <op> <ticks>` — 失败信息始终输出实际值
   - `assert blocknbt <x> <y> <z> <nbtPath> [<op>] <value>` — 两侧可解析为数字时按数值比较，否则支持 `= == != contains`
   - `assert container <x> <y> <z> <slot> <itemId|empty>`
 - 循环：`loop <count> [as <var>] { ... }`（循环变量在每次展开时通过 `set` 注入）
@@ -277,6 +277,11 @@ log tick=${tick} rand=${rand:1:100}
   - `blockdata merge <x> <y> <z> <snbt>` — 等价于 `/data merge block`
   - `containerset <x> <y> <z> <slot> <item> [count] [snbt]`（也支持 `<x,y,z>` 单 token）— 写入/清空容器槽位（`empty`/`air` 清空）
   - `cooldown clear [itemId|all]` — 清物品冷却，便于连续测 skill1/skill2
+  - `fixture platform <radius>` — 在假人脚下生成石头平台（并清空平台上方 3 格）
+  - `fixture arena [radius]` — 清天气/时间、难度 NORMAL、关闭 `doMobSpawning/doDaylightCycle/doWeatherCycle`，并生成隔离平台（默认半径 8）
+  - `fixture player` — 重置背包/效果/冷却/持久化数据/生命并回到出生点
+  - `cleanup entities tag:<tag> | type:<entityId> | @e[...]` — 移除匹配实体（跳过玩家）
+  - `cleanup blocks <x1> <y1> <z1> <x2> <y2> <z2>` — 区域填充空气（上限 32768 格）
 - 条件等待：`waituntil <player> <条件...> [timeout <ticks>]`、`waituntil block|blocknbt|entity|container|var <条件...> [timeout <ticks>]`；也可写成玩家作用域 `<player> waituntil <条件...>`
 - 变量断言：`assert var <name> <expected>`（字符串/数值相等）或 `assert var <name> <op> <value>`（`> >= < <= =`）
 - 玩家（`<name> <action ...>`）：与命令动作一致，额外支持玩家断言：
@@ -286,7 +291,7 @@ log tick=${tick} rand=${rand:1:100}
   例：`bot1 render`、`bot1 render obj`、`bot1 render 384 front,top`、`bot1 render other_bot views 512`
 - 失败策略：默认遇到失败立即停止（`/efp script run <file>`）；`/efp script run <file> continue` 继续执行。
 
-示例：`examples/yvanchuxiuzhen/fabao_skill_damage.exfp`（实体血量/效果断言）、`examples/yvanchuxiuzhen/fabao_skill_p02.exfp`（useair / sneak / cooldown clear / pdset 连续技能测试）、`examples/yvanchuxiuzhen/lianqi_assert.exfp`（方块 NBT / 容器槽位断言 + blockdata/containerset）。
+示例：`examples/yvanchuxiuzhen/fabao_skill_damage.exfp`（实体血量/效果断言）、`examples/yvanchuxiuzhen/fabao_skill_p02.exfp`（useair / sneak / cooldown clear / pdset 连续技能测试）、`examples/yvanchuxiuzhen/lianqi_assert.exfp`（方块 NBT / 容器槽位断言 + blockdata/containerset）、`examples/yvanchuxiuzhen/fixture_smoke.exfp`（fixture/cleanup，连续运行两次结果一致）。
 
 示例脚本已放在 `examples/demo.exfp`、`examples/gui_advanced.exfp`（GUI 拖拽/光标丢弃/interactAt）、`examples/wait_until_demo/*.exfp` 与 `run/exfakeplayer/scripts/`，服务器内执行 `/efp script run demo.exfp` 即可。
 
