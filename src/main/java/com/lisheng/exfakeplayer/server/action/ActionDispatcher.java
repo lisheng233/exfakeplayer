@@ -217,6 +217,79 @@ public final class ActionDispatcher {
                 require(args, 1, "button <buttonId>");
                 return actions.menuButton(Integer.parseInt(args.get(0)));
             }
+            case "pdset": {
+                require(args, 2, "pdset <key> <int|long|double|string|bool>");
+                return actions.setPersistent(args.get(0),
+                        String.join(" ", args.subList(1, args.size())));
+            }
+            case "pdget": {
+                require(args, 1, "pdget <key>");
+                return actions.getPersistent(args.get(0));
+            }
+            case "useair": {
+                int times = args.isEmpty() ? 1 : Integer.parseInt(args.get(0));
+                return actions.useAir(times);
+            }
+            case "sneak": {
+                require(args, 1, "sneak <on|off|toggle>");
+                return actions.sneak(args.get(0));
+            }
+            case "blockdata": {
+                require(args, 5, "blockdata merge <x> <y> <z> <snbt>");
+                if (!args.get(0).equalsIgnoreCase("merge")) {
+                    return ActionResult.failed("usage: blockdata merge <x> <y> <z> <snbt>");
+                }
+                BlockPos blockPos = new BlockPos(Integer.parseInt(args.get(1)),
+                        Integer.parseInt(args.get(2)), Integer.parseInt(args.get(3)));
+                return actions.blockDataMerge(blockPos, String.join(" ", args.subList(4, args.size())));
+            }
+            case "containerset": {
+                if (args.size() < 3) {
+                    return ActionResult.failed("usage: containerset <x> <y> <z> <slot> <item> [count] [snbt]"
+                            + " | containerset <x,y,z> <slot> <item> [count] [snbt]");
+                }
+                BlockPos containerPos;
+                int index;
+                if (args.get(0).contains(",")) {
+                    String[] parts = args.get(0).split(",");
+                    if (parts.length != 3) {
+                        return ActionResult.failed("invalid position '" + args.get(0) + "' (use x,y,z)");
+                    }
+                    containerPos = new BlockPos(Integer.parseInt(parts[0].trim()),
+                            Integer.parseInt(parts[1].trim()), Integer.parseInt(parts[2].trim()));
+                    index = 1;
+                } else {
+                    if (args.size() < 5) {
+                        return ActionResult.failed("usage: containerset <x> <y> <z> <slot> <item> [count] [snbt]");
+                    }
+                    containerPos = new BlockPos(Integer.parseInt(args.get(0)),
+                            Integer.parseInt(args.get(1)), Integer.parseInt(args.get(2)));
+                    index = 3;
+                }
+                int containerSlot = Integer.parseInt(args.get(index));
+                String itemId = args.get(index + 1);
+                int count = 1;
+                String snbt = null;
+                int cursor = index + 2;
+                if (cursor < args.size()) {
+                    try {
+                        count = Integer.parseInt(args.get(cursor));
+                        cursor++;
+                    } catch (NumberFormatException ignored) {
+                    }
+                    if (cursor < args.size()) {
+                        snbt = String.join(" ", args.subList(cursor, args.size()));
+                    }
+                }
+                return actions.containerSet(containerPos, containerSlot, itemId, count, snbt);
+            }
+            case "cooldown": {
+                require(args, 1, "cooldown clear [itemId|all]");
+                if (!args.get(0).equalsIgnoreCase("clear")) {
+                    return ActionResult.failed("usage: cooldown clear [itemId|all]");
+                }
+                return actions.clearCooldown(args.size() > 1 ? args.get(1) : null);
+            }
             case "rename": {
                 if (args.isEmpty()) {
                     return ActionResult.failed("usage: rename <text...>");

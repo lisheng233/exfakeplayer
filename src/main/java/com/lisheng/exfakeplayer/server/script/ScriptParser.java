@@ -35,6 +35,14 @@ import java.util.List;
  * waituntil block 10 63 5 minecraft:stone timeout 100
  * waituntil blocknbt 10 64 5 ForgeData.kaishi = 0 timeout 100
  * waituntil bot1 alive timeout 100
+ *
+ * # 测试状态准备（P0-2）
+ * bot1 useair                      不做射线，保证在空气中右键
+ * bot1 sneak on                    真实 PRESS_SHIFT_KEY
+ * bot1 pdset lianqi 5              持久化 NBT（自动 bool/int/long/double/string）
+ * bot1 blockdata merge 10 64 5 {ForgeData:{huoyan:1}}
+ * bot1 containerset 10 64 5 1 minecraft:iron_ingot 2
+ * bot1 cooldown clear all          清物品冷却
  * </pre>
  */
 public final class ScriptParser {

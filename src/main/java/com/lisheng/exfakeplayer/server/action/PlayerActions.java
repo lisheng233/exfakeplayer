@@ -6,7 +6,15 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.nbt.ByteTag;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.DoubleTag;
+import net.minecraft.nbt.FloatTag;
+import net.minecraft.nbt.IntTag;
+import net.minecraft.nbt.LongTag;
+import net.minecraft.nbt.ShortTag;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.nbt.TagParser;
 import net.minecraft.network.chat.ChatType;
 import net.minecraft.network.chat.Component;
@@ -19,6 +27,7 @@ import net.minecraft.network.protocol.game.ServerboundInteractPacket;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.network.protocol.game.ServerboundPickItemPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket;
+import net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket;
 import net.minecraft.network.protocol.game.ServerboundRenameItemPacket;
 import net.minecraft.network.protocol.game.ServerboundSelectTradePacket;
 import net.minecraft.network.protocol.game.ServerboundSetBeaconPacket;
@@ -30,15 +39,18 @@ import net.minecraft.network.protocol.game.ServerboundUseItemOnPacket;
 import net.minecraft.network.protocol.game.ServerboundUseItemPacket;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.Container;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemCooldowns;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
@@ -46,9 +58,11 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -526,6 +540,279 @@ public final class PlayerActions {
                 "health", respawned.getHealth(),
                 "dimension", respawned.level().dimension().location().toString(),
                 "pos", respawned.blockPosition().toShortString()));
+    }
+
+    // ------------------------------------------------------------------
+    // 通用测试动作：确定性输入与状态准备（P0-2）
+    // ------------------------------------------------------------------
+
+    /**
+     * useair [times]：直接发送 ServerboundUseItemPacket，不做方块/实体射线，
+     * 保证一定走"在空气中右键"路径（技能测试常用）。
+     */
+    public ActionResult useAir(int times) {
+        if (times <= 0) {
+            return ActionResult.failed("times must be >= 1");
+        }
+        for (int i = 0; i < times; i++) {
+            this.useItemOnce();
+        }
+        return ActionResult.success("used item in air x" + times);
+    }
+
+    /**
+     * sneak &lt;on|off|toggle&gt;：显式控制潜行，走真实 PRESS/RELEASE_SHIFT_KEY 数据包。
+     */
+    public ActionResult sneak(String mode) {
+        ServerPlayer player = player();
+        boolean current = player.isShiftKeyDown();
+        boolean target;
+        switch (mode.toLowerCase(Locale.ROOT)) {
+            case "on", "true" -> target = true;
+            case "off", "false" -> target = false;
+            case "toggle" -> target = !current;
+            default -> {
+                return ActionResult.failed("usage: sneak <on|off|toggle>");
+            }
+        }
+        if (target == current) {
+            return ActionResult.success("already " + (target ? "sneaking" : "standing"));
+        }
+        player.connection.handlePlayerCommand(new ServerboundPlayerCommandPacket(player,
+                target ? ServerboundPlayerCommandPacket.Action.PRESS_SHIFT_KEY
+                        : ServerboundPlayerCommandPacket.Action.RELEASE_SHIFT_KEY));
+        player.setShiftKeyDown(target);
+        this.controller.client().pump();
+        return ActionResult.success(target ? "sneaking" : "standing");
+    }
+
+    /**
+     * pdset &lt;key&gt; &lt;value&gt;：写入玩家 Forge 持久化 NBT。
+     * 按字面量自动选择类型：true/false → bool，整数 → int（超界为 long），小数 → double，其余 → string。
+     */
+    public ActionResult setPersistent(String key, String rawValue) {
+        ServerPlayer player = player();
+        CompoundTag data = player.getPersistentData();
+        String type;
+        if (rawValue.equalsIgnoreCase("true") || rawValue.equalsIgnoreCase("false")) {
+            data.putBoolean(key, Boolean.parseBoolean(rawValue));
+            type = "bool";
+        } else {
+            Long asLong = parseLongOrNull(rawValue);
+            if (asLong != null) {
+                if (asLong >= Integer.MIN_VALUE && asLong <= Integer.MAX_VALUE) {
+                    data.putInt(key, (int) (long) asLong);
+                    type = "int";
+                } else {
+                    data.putLong(key, asLong);
+                    type = "long";
+                }
+            } else {
+                Double asDouble = parseDoubleOrNull(rawValue);
+                if (asDouble != null) {
+                    data.putDouble(key, asDouble);
+                    type = "double";
+                } else {
+                    data.putString(key, rawValue);
+                    type = "string";
+                }
+            }
+        }
+        this.controller.client().pump();
+        return ActionResult.success("persistent " + key + " = " + rawValue + " (" + type + ")",
+                Map.of("key", key, "type", type, "value", rawValue));
+    }
+
+    /**
+     * pdget &lt;key&gt;：读取玩家持久化 NBT（带类型）。
+     */
+    public ActionResult getPersistent(String key) {
+        Tag tag = player().getPersistentData().get(key);
+        if (tag == null) {
+            return ActionResult.failed("persistentData key not found: " + key);
+        }
+        String type = switch (tag.getId()) {
+            case Tag.TAG_BYTE -> "bool/byte";
+            case Tag.TAG_SHORT -> "short";
+            case Tag.TAG_INT -> "int";
+            case Tag.TAG_LONG -> "long";
+            case Tag.TAG_FLOAT -> "float";
+            case Tag.TAG_DOUBLE -> "double";
+            case Tag.TAG_STRING -> "string";
+            default -> "tag(" + tag.getId() + ")";
+        };
+        String text;
+        if (tag instanceof ByteTag value) {
+            text = Byte.toString(value.getAsByte());
+        } else if (tag instanceof ShortTag value) {
+            text = Short.toString(value.getAsShort());
+        } else if (tag instanceof IntTag value) {
+            text = Integer.toString(value.getAsInt());
+        } else if (tag instanceof LongTag value) {
+            text = Long.toString(value.getAsLong());
+        } else if (tag instanceof FloatTag value) {
+            text = Float.toString(value.getAsFloat());
+        } else if (tag instanceof DoubleTag value) {
+            text = Double.toString(value.getAsDouble());
+        } else if (tag instanceof StringTag value) {
+            text = value.getAsString();
+        } else {
+            text = tag.toString();
+        }
+        return ActionResult.success("persistent " + key + " = " + text + " (" + type + ")",
+                Map.of("key", key, "type", type, "value", text));
+    }
+
+    /**
+     * blockdata merge &lt;pos&gt; &lt;snbt&gt;：等价于 /data merge block，
+     * 用于直接准备方块实体状态（如炼器鼎的 ForgeData）。
+     */
+    public ActionResult blockDataMerge(BlockPos pos, String snbt) {
+        ServerPlayer player = player();
+        var level = player.serverLevel();
+        BlockEntity blockEntity = level.getBlockEntity(pos);
+        if (blockEntity == null) {
+            return ActionResult.failed("no block entity at " + pos.toShortString());
+        }
+        CompoundTag patch;
+        try {
+            patch = TagParser.parseTag(snbt);
+        } catch (Exception e) {
+            return ActionResult.failed("invalid SNBT: " + e.getMessage());
+        }
+        CompoundTag full = blockEntity.saveWithFullMetadata();
+        if (!full.contains("ForgeData")) {
+            CompoundTag persistent = blockEntity.getPersistentData();
+            if (!persistent.isEmpty()) {
+                full.put("ForgeData", persistent.copy());
+            }
+        }
+        mergeTags(full, patch);
+        try {
+            blockEntity.load(full);
+        } catch (Throwable t) {
+            return ActionResult.failed("block entity load failed: " + t);
+        }
+        blockEntity.setChanged();
+        BlockState state = level.getBlockState(pos);
+        level.sendBlockUpdated(pos, state, state, 3);
+        this.controller.client().pump();
+        return ActionResult.success("merged block data at " + pos.toShortString()
+                + " keys=" + patch.getAllKeys(), Map.of("keys", patch.getAllKeys()));
+    }
+
+    private static void mergeTags(CompoundTag target, CompoundTag patch) {
+        for (String key : patch.getAllKeys()) {
+            Tag value = patch.get(key);
+            if (value == null) {
+                continue;
+            }
+            if (value.getId() == Tag.TAG_COMPOUND && target.contains(key, Tag.TAG_COMPOUND)) {
+                mergeTags(target.getCompound(key), (CompoundTag) value);
+            } else {
+                target.put(key, value.copy());
+            }
+        }
+    }
+
+    /**
+     * containerset &lt;pos&gt; &lt;slot&gt; &lt;item&gt; [count] [snbt]：
+     * 直接写入容器/方块实体槽位（item 为 empty/air 时清空）。
+     */
+    public ActionResult containerSet(BlockPos pos, int slot, String itemId, int count, @Nullable String snbt) {
+        ServerPlayer player = player();
+        var level = player.serverLevel();
+        BlockEntity blockEntity = level.getBlockEntity(pos);
+        if (blockEntity == null) {
+            return ActionResult.failed("no block entity at " + pos.toShortString());
+        }
+        if (!(blockEntity instanceof Container container)) {
+            return ActionResult.failed("block entity at " + pos.toShortString()
+                    + " is not a container (" + blockEntity.getClass().getSimpleName() + ")");
+        }
+        if (slot < 0 || slot >= container.getContainerSize()) {
+            return ActionResult.failed("container slot " + slot + " out of range (0-"
+                    + (container.getContainerSize() - 1) + ")");
+        }
+        ItemStack stack;
+        if (itemId.equalsIgnoreCase("empty") || itemId.equalsIgnoreCase("air")
+                || itemId.equals("minecraft:air")) {
+            stack = ItemStack.EMPTY;
+        } else {
+            try {
+                stack = parseItemStack(itemId, Math.max(1, count), snbt);
+            } catch (IllegalArgumentException e) {
+                return ActionResult.failed(e.getMessage());
+            }
+        }
+        container.setItem(slot, stack);
+        container.setChanged();
+        BlockState state = level.getBlockState(pos);
+        level.sendBlockUpdated(pos, state, state, 3);
+        this.controller.client().pump();
+        return ActionResult.success("container " + pos.toShortString() + " slot " + slot
+                + " = " + describeStack(stack), Map.of("slot", slot));
+    }
+
+    /**
+     * cooldown clear [itemId|all]：清空物品冷却，便于连续测试 skill1/skill2。
+     */
+    public ActionResult clearCooldown(@Nullable String itemSpec) {
+        ServerPlayer player = player();
+        Map<?, ?> map = cooldownMap(player.getCooldowns());
+        if (map == null) {
+            return ActionResult.failed("could not access ItemCooldowns map (reflection failed)");
+        }
+        String spec = itemSpec == null || itemSpec.isBlank() ? "all" : itemSpec;
+        if (spec.equalsIgnoreCase("all")) {
+            int size = map.size();
+            map.clear();
+            return ActionResult.success("cleared " + size + " active cooldown(s)");
+        }
+        ResourceLocation id;
+        try {
+            id = new ResourceLocation(spec);
+        } catch (Exception e) {
+            return ActionResult.failed("invalid item id: " + spec);
+        }
+        Item item = BuiltInRegistries.ITEM.get(id);
+        if (item == null) {
+            return ActionResult.failed("unknown item: " + spec);
+        }
+        boolean removed = map.keySet().removeIf(key -> key == item);
+        return ActionResult.success("cooldown " + id + (removed ? " cleared" : " was not active"));
+    }
+
+    private static Map<?, ?> cooldownMap(ItemCooldowns cooldowns) {
+        for (Field field : ItemCooldowns.class.getDeclaredFields()) {
+            if (!Map.class.isAssignableFrom(field.getType())) {
+                continue;
+            }
+            try {
+                field.setAccessible(true);
+                if (field.get(cooldowns) instanceof Map<?, ?> map) {
+                    return map;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
+    private static Long parseLongOrNull(String text) {
+        try {
+            return Long.valueOf(text);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    private static Double parseDoubleOrNull(String text) {
+        try {
+            return Double.valueOf(text);
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
     public ActionResult closeContainer() {

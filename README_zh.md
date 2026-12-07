@@ -270,6 +270,13 @@ log tick=${tick} rand=${rand:1:100}
   - `assert blocknbt <x> <y> <z> <nbtPath> [<op>] <value>` — 两侧可解析为数字时按数值比较，否则支持 `= == != contains`
   - `assert container <x> <y> <z> <slot> <itemId|empty>`
 - 循环：`loop <count> [as <var>] { ... }`（循环变量在每次展开时通过 `set` 注入）
+- 测试状态控制（玩家动作，不再手动 `/data` 或等冷却）：
+  - `useair [times]` — 直接发送 `ServerboundUseItemPacket`，不做方块/实体射线，保证在空气中右键
+  - `sneak <on|off|toggle>` — 通过真实 `PRESS/RELEASE_SHIFT_KEY` 数据包显式控制潜行
+  - `pdset <key> <value>` / `pdget <key>` — 玩家持久化 NBT；值自动识别 bool/int/long/double/string
+  - `blockdata merge <x> <y> <z> <snbt>` — 等价于 `/data merge block`
+  - `containerset <x> <y> <z> <slot> <item> [count] [snbt]`（也支持 `<x,y,z>` 单 token）— 写入/清空容器槽位（`empty`/`air` 清空）
+  - `cooldown clear [itemId|all]` — 清物品冷却，便于连续测 skill1/skill2
 - 条件等待：`waituntil <player> <条件...> [timeout <ticks>]`、`waituntil block|blocknbt|entity|container|var <条件...> [timeout <ticks>]`；也可写成玩家作用域 `<player> waituntil <条件...>`
 - 变量断言：`assert var <name> <expected>`（字符串/数值相等）或 `assert var <name> <op> <value>`（`> >= < <= =`）
 - 玩家（`<name> <action ...>`）：与命令动作一致，额外支持玩家断言：
@@ -279,7 +286,7 @@ log tick=${tick} rand=${rand:1:100}
   例：`bot1 render`、`bot1 render obj`、`bot1 render 384 front,top`、`bot1 render other_bot views 512`
 - 失败策略：默认遇到失败立即停止（`/efp script run <file>`）；`/efp script run <file> continue` 继续执行。
 
-示例：`examples/yvanchuxiuzhen/fabao_skill_damage.exfp`（实体血量/效果断言）、`examples/yvanchuxiuzhen/lianqi_assert.exfp`（方块 NBT / 容器槽位断言）。
+示例：`examples/yvanchuxiuzhen/fabao_skill_damage.exfp`（实体血量/效果断言）、`examples/yvanchuxiuzhen/fabao_skill_p02.exfp`（useair / sneak / cooldown clear / pdset 连续技能测试）、`examples/yvanchuxiuzhen/lianqi_assert.exfp`（方块 NBT / 容器槽位断言 + blockdata/containerset）。
 
 示例脚本已放在 `examples/demo.exfp`、`examples/gui_advanced.exfp`（GUI 拖拽/光标丢弃/interactAt）、`examples/wait_until_demo/*.exfp` 与 `run/exfakeplayer/scripts/`，服务器内执行 `/efp script run demo.exfp` 即可。
 

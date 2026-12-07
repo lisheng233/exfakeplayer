@@ -169,12 +169,19 @@ Statements:
   - `assert blocknbt <x> <y> <z> <nbtPath> [<op>] <value>` — numeric compare when both sides parse as numbers, else `= == != contains`
   - `assert container <x> <y> <z> <slot> <itemId|empty>`
 - Loops: `loop <count> [as <var>] { ... }`
+- Test-state control (player actions, no manual `/data` or cooldown waits):
+  - `useair [times]` — always sends `ServerboundUseItemPacket` (no block/entity raycast), guaranteed in-air right click
+  - `sneak <on|off|toggle>` — explicit sneak via real `PRESS/RELEASE_SHIFT_KEY` packets
+  - `pdset <key> <value>` / `pdget <key>` — player persistent NBT; value auto-typed as bool/int/long/double/string
+  - `blockdata merge <x> <y> <z> <snbt>` — same effect as `/data merge block`
+  - `containerset <x> <y> <z> <slot> <item> [count] [snbt]` (or `<x,y,z>` as one token) — write/clear a container slot (`empty`/`air` clears)
+  - `cooldown clear [itemId|all]` — clear item cooldowns for back-to-back skill tests
 - Conditional wait: `waituntil <player> <condition...> [timeout <ticks>]`, `waituntil block|blocknbt|entity|container|var <condition...> [timeout]`, or `<player> waituntil <condition...>`
 - Player assertions: `assert alive|dead|held <item>|inv <item> [count]|slot <i> <item>|menuslot <i> <item>|cursor <empty|itemId>|menu <name>|health <op> <v>|pos <x y z> [tol]|block <x y z> <id>|cap <name>|riding [type]|notriding|chat <text...>`
 - Render actions (client must be online): `render [target] [views|obj] [size] [front,left,...]`
 - Fail policy: stop at first failure by default; `/efp script run <file> continue` to keep going.
 
-Examples: `examples/demo.exfp`, `examples/gui_advanced.exfp` (drag / cursor drop / interactAt), `examples/wait_until_demo/`, `examples/render_test.exfp`, `examples/yvanchuxiuzhen/fabao_skill_damage.exfp` (entity health/effect asserts), `examples/yvanchuxiuzhen/lianqi_assert.exfp` (block NBT / container slot asserts).
+Examples: `examples/demo.exfp`, `examples/gui_advanced.exfp` (drag / cursor drop / interactAt), `examples/wait_until_demo/`, `examples/render_test.exfp`, `examples/yvanchuxiuzhen/fabao_skill_damage.exfp` (entity health/effect asserts), `examples/yvanchuxiuzhen/fabao_skill_p02.exfp` (useair / sneak / cooldown clear / pdset), `examples/yvanchuxiuzhen/lianqi_assert.exfp` (block NBT / container slot asserts + blockdata/containerset).
 
 ---
 
