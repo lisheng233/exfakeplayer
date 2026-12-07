@@ -245,7 +245,45 @@ Statements:
 - Render actions (client must be online): `render [target] [views|obj] [size] [front,left,...]`
 - Fail policy: stop at first failure by default; `/efp script run <file> continue` to keep going.
 
-Examples: `examples/demo.exfp`, `examples/gui_advanced.exfp` (drag / cursor drop / interactAt), `examples/wait_until_demo/`, `examples/render_test.exfp`, `examples/yvanchuxiuzhen/fabao_skill_damage.exfp` (entity health/effect asserts), `examples/yvanchuxiuzhen/fabao_skill_p02.exfp` (useair / sneak / cooldown clear / pdset), `examples/yvanchuxiuzhen/lianqi_assert.exfp` (block NBT / container slot asserts + blockdata/containerset), `examples/yvanchuxiuzhen/fixture_smoke.exfp` (fixture/cleanup, idempotent double run), `examples/yvanchuxiuzhen/plugin_demo.exfp` + `examples/plugin-demo/` (test plugin SPI example mod).
+Examples: `examples/demo.exfp`, `examples/gui_advanced.exfp` (drag / cursor drop / interactAt), `examples/wait_until_demo/`, `examples/render_test.exfp`, `examples/yvanchuxiuzhen/fabao_skill_damage.exfp` (entity health/effect asserts), `examples/yvanchuxiuzhen/fabao_skill_p02.exfp` (useair / sneak / cooldown clear / pdset), `examples/yvanchuxiuzhen/lianqi_assert.exfp` (block NBT / container slot asserts + blockdata/containerset), `examples/yvanchuxiuzhen/fixture_smoke.exfp` (fixture/cleanup, idempotent double run), `examples/yvanchuxiuzhen/plugin_demo.exfp` + `examples/plugin-demo/` (test plugin SPI example mod), `examples/ci/` (pass/fail demos for the CI runner).
+
+---
+
+## CI & structured results
+
+Every run writes machine-readable results next to its log:
+
+- `results/<runId>.json` — run state, successes/failures, duration, file paths, and a `cases[]` array.
+  Each case has `line`, `type`, `name`, `status` (`OK`/`FAILED`/`CANCELLED`), `message`,
+  `startTick`/`endTick`/`durationTicks`, and for assertions `actual`/`expected`/`op`
+  (also under `data`). Example failed case:
+
+  ```json
+  {"line": 5, "name": "assert var expected 11", "status": "FAILED",
+   "message": "var expected is '10' instead of '11'",
+   "actual": "10", "expected": "11", "op": "="}
+  ```
+- `results/<runId>.xml` — JUnit XML (`<testsuite>` with one `<testcase>` per case;
+  failures become `<failure>`, cancellations `<skipped>`).
+
+Launch with a machine-readable ack (single-line JSON with `runId`, `json`, `xml`, `log`, initial state):
+
+```text
+efp script run <file> --json [continue]
+```
+
+Run a sequential CI suite (each script waits for the previous one; exits non-zero on any failure):
+
+```bash
+node _test/run_suite.cjs pass_demo.exfp fabao_skill_p02.exfp
+# env: RCON_HOST / RCON_PORT / RCON_PASS / EFP_SUITE_TIMEOUT (ms)
+# prints PASS/FAIL per script with failing script line + actual/expected,
+# writes results/suite_<ts>.json, exit code 1 on any failure/timeout
+```
+
+Notes: `--json` and `continue` are independent (`--json continue` keeps going after failures).
+Suite runs are sequential on purpose — scripts spawn/despawn fake players with fixed names, so
+concurrent runs can interfere.
 
 ---
 

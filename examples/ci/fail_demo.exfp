@@ -1,0 +1,6 @@
+# CI 结构化结果：故意失败的用例（run_suite 期望退出码 1）
+# 断言在第 5 行失败：实际 10，期望 11；JSON 的 cases[1] 可直接定位行号与实际/期望值。
+set expected 10
+assert var expected 10
+assert var expected 11
+say unreachable

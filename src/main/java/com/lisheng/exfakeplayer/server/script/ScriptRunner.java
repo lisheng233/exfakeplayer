@@ -1,11 +1,14 @@
 package com.lisheng.exfakeplayer.server.script;
 
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.lisheng.exfakeplayer.ExFakePlayerMod;
 import com.lisheng.exfakeplayer.api.ActionResult;
 import com.lisheng.exfakeplayer.server.FakePlayerController;
 import com.lisheng.exfakeplayer.server.FakePlayerManager;
 import com.lisheng.exfakeplayer.server.action.ActionDispatcher;
+import com.lisheng.exfakeplayer.util.ExFileUtils;
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.ChatFormatting;
@@ -37,6 +40,7 @@ import javax.annotation.Nullable;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -68,6 +72,9 @@ public final class ScriptRunner {
     private final long startTick;
     private final List<String> logLines = new ArrayList<>();
     private final Path logFile;
+    private final Path jsonFile;
+    private final Path xmlFile;
+    private final List<CaseRecord> cases = new ArrayList<>();
     private final Map<String, String> variables = new HashMap<>();
     private int pc;
     private int waitTicks;
@@ -77,11 +84,21 @@ public final class ScriptRunner {
     private int failureCount;
     private String finishReason;
     private long endTick;
+    private long opStartedTick;
     @Nullable
     private List<String> waitUntilArgs;
     private int waitUntilDeadline;
     private int waitUntilLine;
+    private int waitUntilStartedTick;
     private String lastWaitMessage = "";
+
+    /**
+     * 单个"用例"记录：每个断言/动作/capture 一条，供 JSON/JUnit 输出与 CI 定位。
+     */
+    private record CaseRecord(int index, int line, String type, String name, String status,
+                              String message, long startTick, long endTick,
+                              @Nullable Map<String, Object> data) {
+    }
 
     ScriptRunner(ScriptManager manager, String runId, String scriptName, List<ScriptParser.ScriptOp> ops,
                  @Nullable CommandSourceStack initiator, boolean failFast, int maxTicks) {
@@ -93,7 +110,13 @@ public final class ScriptRunner {
         this.failFast = failFast;
         this.maxTicks = maxTicks;
         this.startTick = manager.server().getTickCount();
-        this.logFile = Path.of(manager.resultsDirectory().toString(), runId + ".log");
+        Path results = manager.resultsDirectory();
+        this.logFile = results.resolve(runId + ".log");
+        this.jsonFile = results.resolve(runId + ".json");
+        this.xmlFile = results.resolve(runId + ".xml");
+        this.opStartedTick = this.startTick;
+        // 立即写入 RUNNING 状态，避免 CI 因上一次同名 runId 的旧结果误判
+        this.persistJson();
     }
 
     public String runId() {
@@ -147,9 +170,10 @@ public final class ScriptRunner {
         }
         if (this.waitUntilArgs != null) {
             if (server.getTickCount() > this.waitUntilDeadline) {
-                this.recordFailure("waitUntil timed out at line " + this.waitUntilLine
-                        + ": " + String.join(" ", this.waitUntilArgs)
-                        + (this.lastWaitMessage.isEmpty() ? "" : " (last: " + this.lastWaitMessage + ")"));
+                this.recordFailure(this.waitUntilLine, "waituntil",
+                        "waitUntil timed out at line " + this.waitUntilLine
+                                + ": " + String.join(" ", this.waitUntilArgs)
+                                + (this.lastWaitMessage.isEmpty() ? "" : " (last: " + this.lastWaitMessage + ")"));
                 this.finish(State.FAILED, "waitUntil timed out at line " + this.waitUntilLine);
                 return;
             }
@@ -159,6 +183,9 @@ public final class ScriptRunner {
                 return;
             }
             this.logLine("waitUntil satisfied (line " + this.waitUntilLine + "): " + condition.message());
+            this.addCase(this.waitUntilStartedTick, this.waitUntilLine, "WAIT_UNTIL",
+                    "waituntil " + String.join(" ", this.waitUntilArgs),
+                    "OK", condition.message(), condition.data());
             this.waitUntilArgs = null;
         }
         int executed = 0;
@@ -176,7 +203,8 @@ public final class ScriptRunner {
             try {
                 this.execute(op);
             } catch (Throwable t) {
-                this.recordFailure("line " + op.line() + ": " + t.getMessage());
+                this.recordFailure(op.line(), op.type().name(),
+                        "line " + op.line() + ": " + t.getMessage());
                 if (this.failFast) {
                     this.finish(State.FAILED, "line " + op.line() + " threw " + t.getMessage());
                     return;
@@ -186,6 +214,7 @@ public final class ScriptRunner {
     }
 
     private void execute(ScriptParser.ScriptOp op) {
+        this.opStartedTick = this.manager.server().getTickCount();
         List<String> args = this.substituteArgs(op.args());
         switch (op.type()) {
             case WAIT: {
@@ -218,7 +247,8 @@ public final class ScriptRunner {
                             this.manager.server().createCommandSourceStack(), command);
                     this.logLine("server cmd '" + command + "' -> " + result);
                 } catch (Throwable t) {
-                    this.recordFailure("line " + op.line() + ": server command failed: " + t);
+                    this.recordFailure(op.line(), "server",
+                            "line " + op.line() + ": server command failed: " + t);
                 }
                 return;
             }
@@ -271,7 +301,7 @@ public final class ScriptRunner {
                 return;
             }
             default:
-                this.recordFailure("unknown op " + op.type());
+                this.recordFailure(op.line(), op.type().name(), "unknown op " + op.type());
         }
     }
 
@@ -372,7 +402,8 @@ public final class ScriptRunner {
         }
         this.waitUntilArgs = new ArrayList<>(condition);
         this.waitUntilLine = op.line();
-        this.waitUntilDeadline = this.manager.server().getTickCount() + Math.max(1, timeout);
+        this.waitUntilStartedTick = this.manager.server().getTickCount();
+        this.waitUntilDeadline = this.waitUntilStartedTick + Math.max(1, timeout);
         this.lastWaitMessage = "";
         this.logLine("waitUntil start (line " + op.line() + "): " + String.join(" ", condition)
                 + " timeout=" + timeout + "t");
@@ -431,7 +462,8 @@ public final class ScriptRunner {
         List<String> actionArgs = args.size() > 2 ? args.subList(2, args.size()) : List.of();
         FakePlayerController controller = FakePlayerManager.get(this.manager.server()).get(playerName);
         if (controller == null) {
-            this.recordFailure("line " + op.line() + ": no fake player '" + playerName + "'");
+            this.recordFailure(op.line(), "player", "line " + op.line()
+                    + ": no fake player '" + playerName + "'");
             if (this.failFast) {
                 this.finish(State.FAILED, "missing player " + playerName);
             }
@@ -463,23 +495,46 @@ public final class ScriptRunner {
 
     private void handleResult(ScriptParser.ScriptOp op, String description, ActionResult result) {
         if (result.isFailed()) {
-            this.recordFailure("line " + op.line() + " [" + description + "] FAILED: " + result.message());
+            this.failureCount++;
+            this.logLine("ERROR: line " + op.line() + " [" + description + "] FAILED: " + result.message());
+            ExFakePlayerMod.LOGGER.warn("[script:{}] line {} [{}] FAILED: {}",
+                    this.scriptName, op.line(), description, result.message());
+            this.addCase(op.line(), op.type().name(), description, "FAILED", result.message(), result.data());
             if (this.failFast) {
                 this.finish(State.FAILED, "line " + op.line() + " failed: " + result.message());
             }
         } else if (result.status() == ActionResult.Status.CANCELLED) {
             this.logLine("line " + op.line() + " [" + description + "] CANCELLED: " + result.message());
+            this.addCase(op.line(), op.type().name(), description, "CANCELLED", result.message(), result.data());
             this.finish(State.STOPPED, "cancelled at line " + op.line());
         } else {
             this.successCount++;
             this.logLine("line " + op.line() + " [" + description + "] OK: " + result.message());
+            this.addCase(op.line(), op.type().name(), description, "OK", result.message(), result.data());
         }
     }
 
+    private void addCase(int line, String type, String name, String status, String message,
+                         @Nullable Map<String, Object> data) {
+        this.addCase(this.opStartedTick, line, type, name, status, message, data);
+    }
+
+    private void addCase(long startedAt, int line, String type, String name, String status, String message,
+                         @Nullable Map<String, Object> data) {
+        long now = this.manager.server().getTickCount();
+        this.cases.add(new CaseRecord(this.cases.size(), line, type, name, status, message,
+                startedAt, now, data == null || data.isEmpty() ? null : data));
+    }
+
     private void recordFailure(String message) {
+        this.recordFailure(-1, "error", message);
+    }
+
+    private void recordFailure(int line, String type, String message) {
         this.failureCount++;
         this.logLine("ERROR: " + message);
         ExFakePlayerMod.LOGGER.warn("[script:{}] {}", this.scriptName, message);
+        this.addCase(line, type, "error", "FAILED", message, null);
     }
 
     // ------------------------------------------------------------------
@@ -502,9 +557,13 @@ public final class ScriptRunner {
                         Integer.parseInt(args.get(3)));
                 String expected = args.get(4);
                 String actual = BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock()).toString();
+                Map<String, Object> data = new LinkedHashMap<>();
+                data.put("actual", actual);
+                data.put("expected", expected);
+                data.put("pos", pos.toShortString());
                 return expected.equals(actual)
-                        ? ActionResult.success("block at " + pos.toShortString() + " is " + expected)
-                        : ActionResult.failed("expected " + expected + " at " + pos.toShortString() + " but found " + actual);
+                        ? ActionResult.success("block at " + pos.toShortString() + " is " + expected, data)
+                        : ActionResult.failed("expected " + expected + " at " + pos.toShortString() + " but found " + actual, data);
             }
             case "var": {
                 if (args.size() < 3) {
@@ -531,8 +590,13 @@ public final class ScriptRunner {
                         case "=", "==" -> Math.abs(actualNum - expected) < 1e-6D;
                         default -> false;
                     };
-                    return ok ? ActionResult.success("var " + args.get(1) + " is " + actual + " (" + op + " " + expected + ")")
-                            : ActionResult.failed("var " + args.get(1) + " is " + actual + ", expected " + op + " " + expected);
+                    Map<String, Object> data = new LinkedHashMap<>();
+                    data.put("actual", actual);
+                    data.put("expected", formatNumber(expected));
+                    data.put("op", op);
+                    return ok
+                            ? ActionResult.success("var " + args.get(1) + " is " + actual + " (" + op + " " + expected + ")", data)
+                            : ActionResult.failed("var " + args.get(1) + " is " + actual + ", expected " + op + " " + expected, data);
                 }
                 String expected = args.get(2);
                 boolean equal = actual.equals(expected);
@@ -542,8 +606,12 @@ public final class ScriptRunner {
                     } catch (NumberFormatException ignored) {
                     }
                 }
-                return equal ? ActionResult.success("var " + args.get(1) + " = " + actual)
-                        : ActionResult.failed("var " + args.get(1) + " is '" + actual + "' instead of '" + expected + "'");
+                Map<String, Object> data = new LinkedHashMap<>();
+                data.put("actual", actual);
+                data.put("expected", expected);
+                data.put("op", "=");
+                return equal ? ActionResult.success("var " + args.get(1) + " = " + actual, data)
+                        : ActionResult.failed("var " + args.get(1) + " is '" + actual + "' instead of '" + expected + "'", data);
             }
             case "entity": {
                 if (args.size() < 3) {
@@ -690,11 +758,16 @@ public final class ScriptRunner {
                         || expected.equalsIgnoreCase("air") || expected.equals("minecraft:air");
                 boolean ok = expectEmpty ? stack.isEmpty() : actual.equals(normalizeItemId(expected));
                 String amount = stack.isEmpty() ? "" : " x" + stack.getCount();
+                Map<String, Object> data = new LinkedHashMap<>();
+                data.put("actual", actual);
+                data.put("expected", expected);
+                data.put("pos", pos.toShortString());
+                data.put("slot", slot);
                 return ok
                         ? ActionResult.success("container " + pos.toShortString() + " slot " + slot
-                                + " is " + actual + amount)
+                                + " is " + actual + amount, data)
                         : ActionResult.failed("container " + pos.toShortString() + " slot " + slot
-                                + " is " + actual + amount + ", expected " + expected);
+                                + " is " + actual + amount + ", expected " + expected, data);
             }
             default: {
                 var pluginAssert = com.lisheng.exfakeplayer.server.plugin.PluginManager.assertion(args.get(0));
@@ -778,9 +851,13 @@ public final class ScriptRunner {
                 ItemStack stack = menu.slots.get(index).getItem();
                 String id = stack.isEmpty() ? "minecraft:air"
                         : BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+                Map<String, Object> data = new LinkedHashMap<>();
+                data.put("actual", id);
+                data.put("expected", args.get(2));
+                data.put("op", "=");
                 return id.equals(args.get(2))
-                        ? ActionResult.success("menu slot " + index + " is " + id)
-                        : ActionResult.failed("menu slot " + index + " is " + id + " instead of " + args.get(2));
+                        ? ActionResult.success("menu slot " + index + " is " + id, data)
+                        : ActionResult.failed("menu slot " + index + " is " + id + " instead of " + args.get(2), data);
             }
             case "cursor": {
                 if (args.size() < 2) {
@@ -789,18 +866,26 @@ public final class ScriptRunner {
                 ItemStack carried = player.containerMenu.getCarried();
                 String id = carried.isEmpty() ? "empty"
                         : BuiltInRegistries.ITEM.getKey(carried.getItem()).toString();
+                Map<String, Object> data = new LinkedHashMap<>();
+                data.put("actual", id);
+                data.put("expected", args.get(1));
+                data.put("op", "=");
                 return id.equals(args.get(1))
-                        ? ActionResult.success("cursor is " + id)
-                        : ActionResult.failed("cursor is " + id + " instead of " + args.get(1));
+                        ? ActionResult.success("cursor is " + id, data)
+                        : ActionResult.failed("cursor is " + id + " instead of " + args.get(1), data);
             }
             case "held": {
                 if (args.size() < 2) {
                     return ActionResult.failed("usage: assert held <itemId>");
                 }
                 String id = BuiltInRegistries.ITEM.getKey(player.getMainHandItem().getItem()).toString();
+                Map<String, Object> data = new LinkedHashMap<>();
+                data.put("actual", id);
+                data.put("expected", args.get(1));
+                data.put("op", "=");
                 return id.equals(args.get(1))
-                        ? ActionResult.success("holding " + id)
-                        : ActionResult.failed("holding " + id + " instead of " + args.get(1));
+                        ? ActionResult.success("holding " + id, data)
+                        : ActionResult.failed("holding " + id + " instead of " + args.get(1), data);
             }
             case "inv": {
                 if (args.size() < 2) {
@@ -815,9 +900,13 @@ public final class ScriptRunner {
                         total += stack.getCount();
                     }
                 }
+                Map<String, Object> data = new LinkedHashMap<>();
+                data.put("actual", total);
+                data.put("expected", min);
+                data.put("op", ">=");
                 return total >= min
-                        ? ActionResult.success("inventory contains " + total + "x " + args.get(1))
-                        : ActionResult.failed("inventory contains " + total + "x " + args.get(1) + ", expected >= " + min);
+                        ? ActionResult.success("inventory contains " + total + "x " + args.get(1), data)
+                        : ActionResult.failed("inventory contains " + total + "x " + args.get(1) + ", expected >= " + min, data);
             }
             case "slot": {
                 if (args.size() < 3) {
@@ -827,18 +916,25 @@ public final class ScriptRunner {
                 ItemStack stack = player.getInventory().getItem(slot);
                 String id = stack.isEmpty() ? "minecraft:air"
                         : BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+                Map<String, Object> data = new LinkedHashMap<>();
+                data.put("actual", id);
+                data.put("expected", args.get(2));
+                data.put("op", "=");
                 return id.equals(args.get(2))
-                        ? ActionResult.success("slot " + slot + " is " + id)
-                        : ActionResult.failed("slot " + slot + " is " + id + " instead of " + args.get(2));
+                        ? ActionResult.success("slot " + slot + " is " + id, data)
+                        : ActionResult.failed("slot " + slot + " is " + id + " instead of " + args.get(2), data);
             }
             case "menu": {
                 if (args.size() < 2) {
                     return ActionResult.failed("usage: assert menu <name>");
                 }
                 String menu = player.containerMenu.getClass().getSimpleName();
+                Map<String, Object> data = new LinkedHashMap<>();
+                data.put("actual", menu);
+                data.put("expected", args.get(1));
                 return menu.toLowerCase(Locale.ROOT).contains(args.get(1).toLowerCase(Locale.ROOT))
-                        ? ActionResult.success("menu is " + menu)
-                        : ActionResult.failed("menu is " + menu + " instead of " + args.get(1));
+                        ? ActionResult.success("menu is " + menu, data)
+                        : ActionResult.failed("menu is " + menu + " instead of " + args.get(1), data);
             }
             case "block": {
                 if (args.size() < 5) {
@@ -848,9 +944,13 @@ public final class ScriptRunner {
                         Integer.parseInt(args.get(3)));
                 String expected = args.get(4);
                 String actual = BuiltInRegistries.BLOCK.getKey(player.serverLevel().getBlockState(pos).getBlock()).toString();
+                Map<String, Object> data = new LinkedHashMap<>();
+                data.put("actual", actual);
+                data.put("expected", expected);
+                data.put("pos", pos.toShortString());
                 return expected.equals(actual)
-                        ? ActionResult.success("block at " + pos.toShortString() + " is " + expected)
-                        : ActionResult.failed("expected " + expected + " at " + pos.toShortString() + " but found " + actual);
+                        ? ActionResult.success("block at " + pos.toShortString() + " is " + expected, data)
+                        : ActionResult.failed("expected " + expected + " at " + pos.toShortString() + " but found " + actual, data);
             }
             case "health": {
                 if (args.size() < 3) {
@@ -866,8 +966,12 @@ public final class ScriptRunner {
                     case "=", "==" -> Math.abs(health - value) < 0.001F;
                     default -> false;
                 };
-                return ok ? ActionResult.success("health is " + health)
-                        : ActionResult.failed("health is " + health + ", expected " + args.get(1) + " " + value);
+                Map<String, Object> data = new LinkedHashMap<>();
+                data.put("actual", health);
+                data.put("expected", value);
+                data.put("op", args.get(1));
+                return ok ? ActionResult.success("health is " + health, data)
+                        : ActionResult.failed("health is " + health + ", expected " + args.get(1) + " " + value, data);
             }
             case "pos": {
                 if (args.size() < 4) {
@@ -878,8 +982,12 @@ public final class ScriptRunner {
                 double tz = Double.parseDouble(args.get(3));
                 double tol = args.size() > 4 ? Double.parseDouble(args.get(4)) : 0.5D;
                 double dist = Math.sqrt(player.distanceToSqr(tx, ty, tz));
-                return dist <= tol ? ActionResult.success("at target position (dist=" + dist + ")")
-                        : ActionResult.failed("distance to target is " + dist + " (tolerance " + tol + ")");
+                Map<String, Object> data = new LinkedHashMap<>();
+                data.put("actual", dist);
+                data.put("expected", tol);
+                data.put("op", "<=");
+                return dist <= tol ? ActionResult.success("at target position (dist=" + dist + ")", data)
+                        : ActionResult.failed("distance to target is " + dist + " (tolerance " + tol + ")", data);
             }
             case "cap": {
                 if (args.size() < 2) {
@@ -1331,9 +1439,13 @@ public final class ScriptRunner {
         };
         String actualText = formatNumber(actual);
         String expectedText = formatNumber(expected);
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("actual", actualText);
+        data.put("expected", expectedText);
+        data.put("op", op);
         return ok
-                ? ActionResult.success(what + " is " + actualText + " (" + op + " " + expectedText + ")")
-                : ActionResult.failed(what + " is " + actualText + ", expected " + op + " " + expectedText);
+                ? ActionResult.success(what + " is " + actualText + " (" + op + " " + expectedText + ")", data)
+                : ActionResult.failed(what + " is " + actualText + ", expected " + op + " " + expectedText, data);
     }
 
     /**
@@ -1360,11 +1472,15 @@ public final class ScriptRunner {
             case "contains" -> actualText.contains(expectedText);
             default -> false;
         };
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("actual", actualText);
+        data.put("expected", expectedText);
+        data.put("op", op);
         return ok
                 ? ActionResult.success(what + " is '" + actualText + "' ("
-                        + (normalized.equals("contains") ? "contains " : op + " ") + "'" + expectedText + "')")
+                        + (normalized.equals("contains") ? "contains " : op + " ") + "'" + expectedText + "')", data)
                 : ActionResult.failed(what + " is '" + actualText + "', expected "
-                        + (normalized.equals("contains") ? "contains " : op + " ") + "'" + expectedText + "'");
+                        + (normalized.equals("contains") ? "contains " : op + " ") + "'" + expectedText + "'", data);
     }
 
     private static int findInventorySlot(ServerPlayer player, String itemId) {
@@ -1518,6 +1634,8 @@ public final class ScriptRunner {
         } catch (Throwable t) {
             ExFakePlayerMod.LOGGER.error("Could not write script log", t);
         }
+        this.persistJson();
+        this.persistJUnitXml();
         if (this.initiator != null) {
             ChatFormatting color = switch (finalState) {
                 case COMPLETED -> ChatFormatting.GREEN;
@@ -1537,6 +1655,32 @@ public final class ScriptRunner {
         this.logLines.add(line);
     }
 
+    private void persistJson() {
+        try {
+            String pretty = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create()
+                    .toJson(this.toJson());
+            ExFileUtils.writeString(this.jsonFile, pretty + System.lineSeparator());
+        } catch (Throwable t) {
+            ExFakePlayerMod.LOGGER.warn("Could not write script result JSON {}", this.jsonFile, t);
+        }
+    }
+
+    private void persistJUnitXml() {
+        try {
+            ExFileUtils.writeString(this.xmlFile, this.toJUnitXml());
+        } catch (Throwable t) {
+            ExFakePlayerMod.LOGGER.warn("Could not write script JUnit XML {}", this.xmlFile, t);
+        }
+    }
+
+    public Path jsonFile() {
+        return jsonFile;
+    }
+
+    public Path xmlFile() {
+        return xmlFile;
+    }
+
     public JsonObject toJson() {
         JsonObject json = new JsonObject();
         json.addProperty("runId", runId);
@@ -1549,7 +1693,119 @@ public final class ScriptRunner {
         json.addProperty("reason", finishReason);
         json.addProperty("startTick", startTick);
         json.addProperty("endTick", endTick);
-        json.addProperty("log", logFile.toString());
+        json.addProperty("durationTicks", Math.max(0L, endTick - startTick));
+        json.addProperty("durationMs", Math.max(0L, endTick - startTick) * 50L);
+        json.addProperty("log", logFile.toAbsolutePath().toString());
+        json.addProperty("json", jsonFile.toAbsolutePath().toString());
+        json.addProperty("xml", xmlFile.toAbsolutePath().toString());
+        JsonArray caseArray = new JsonArray();
+        for (CaseRecord record : this.cases) {
+            JsonObject entry = new JsonObject();
+            entry.addProperty("index", record.index());
+            entry.addProperty("line", record.line());
+            entry.addProperty("type", record.type());
+            entry.addProperty("name", record.name());
+            entry.addProperty("status", record.status());
+            entry.addProperty("message", record.message());
+            entry.addProperty("startTick", record.startTick());
+            entry.addProperty("endTick", record.endTick());
+            entry.addProperty("durationTicks", Math.max(0L, record.endTick() - record.startTick()));
+            Map<String, Object> data = record.data();
+            if (data != null && !data.isEmpty()) {
+                JsonObject dataJson = new JsonObject();
+                for (Map.Entry<String, Object> field : data.entrySet()) {
+                    Object value = field.getValue();
+                    if (value instanceof Number number) {
+                        dataJson.addProperty(field.getKey(), number);
+                    } else if (value instanceof Boolean bool) {
+                        dataJson.addProperty(field.getKey(), bool);
+                    } else {
+                        dataJson.addProperty(field.getKey(), String.valueOf(value));
+                    }
+                }
+                entry.add("data", dataJson);
+                if (data.get("actual") != null) {
+                    entry.addProperty("actual", String.valueOf(data.get("actual")));
+                }
+                if (data.get("expected") != null) {
+                    entry.addProperty("expected", String.valueOf(data.get("expected")));
+                }
+                if (data.get("op") != null) {
+                    entry.addProperty("op", String.valueOf(data.get("op")));
+                }
+            }
+            caseArray.add(entry);
+        }
+        json.add("cases", caseArray);
         return json;
+    }
+
+    /**
+     * JUnit XML：每个断言/动作/capture 一个 testcase；失败输出 failure，取消输出 skipped。
+     */
+    private String toJUnitXml() {
+        int failures = 0;
+        int skipped = 0;
+        for (CaseRecord record : this.cases) {
+            if ("FAILED".equals(record.status())) {
+                failures++;
+            } else if ("CANCELLED".equals(record.status())) {
+                skipped++;
+            }
+        }
+        if (this.cases.isEmpty()) {
+            if (this.state == State.COMPLETED) {
+                failures = 0;
+            } else {
+                failures = 1;
+            }
+        }
+        double totalSeconds = Math.max(0L, this.endTick - this.startTick) * 0.05D;
+        StringBuilder xml = new StringBuilder(4096);
+        xml.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>").append('\n');
+        xml.append("<testsuite name=\"").append(xmlEscape(this.scriptName)).append('"')
+                .append(" tests=\"").append(Math.max(1, this.cases.size())).append('"')
+                .append(" failures=\"").append(failures).append('"')
+                .append(" errors=\"0\"")
+                .append(" skipped=\"").append(skipped).append('"')
+                .append(" time=\"").append(String.format(Locale.ROOT, "%.3f", totalSeconds)).append("\">\n");
+        if (this.cases.isEmpty()) {
+            xml.append("  <testcase classname=\"exfakeplayer.script\" name=\"script ")
+                    .append(xmlEscape(this.runId)).append("\" time=\"")
+                    .append(String.format(Locale.ROOT, "%.3f", totalSeconds)).append("\">");
+            if (this.state != State.COMPLETED) {
+                xml.append("<failure message=\"").append(xmlEscape(this.finishReason)).append("\">")
+                        .append(xmlEscape(this.finishReason)).append("</failure>");
+            }
+            xml.append("</testcase>\n");
+        } else {
+            for (CaseRecord record : this.cases) {
+                double seconds = Math.max(0L, record.endTick() - record.startTick()) * 0.05D;
+                xml.append("  <testcase classname=\"exfakeplayer.script\" name=\"")
+                        .append(xmlEscape(("L" + record.line() + " " + record.name()))).append("\" time=\"")
+                        .append(String.format(Locale.ROOT, "%.3f", seconds)).append("\">");
+                if ("FAILED".equals(record.status())) {
+                    xml.append("<failure message=\"").append(xmlEscape(record.message())).append("\">")
+                            .append(xmlEscape("line " + record.line() + ": " + record.message()))
+                            .append("</failure>");
+                } else if ("CANCELLED".equals(record.status())) {
+                    xml.append("<skipped message=\"").append(xmlEscape(record.message())).append("\"/>");
+                }
+                xml.append("</testcase>\n");
+            }
+        }
+        xml.append("</testsuite>").append('\n');
+        return xml.toString();
+    }
+
+    private static String xmlEscape(String text) {
+        if (text == null) {
+            return "";
+        }
+        return text.replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;")
+                .replace("'", "&apos;");
     }
 }

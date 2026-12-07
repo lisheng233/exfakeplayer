@@ -349,7 +349,44 @@ log tick=${tick} rand=${rand:1:100}
   例：`bot1 render`、`bot1 render obj`、`bot1 render 384 front,top`、`bot1 render other_bot views 512`
 - 失败策略：默认遇到失败立即停止（`/efp script run <file>`）；`/efp script run <file> continue` 继续执行。
 
-示例：`examples/yvanchuxiuzhen/fabao_skill_damage.exfp`（实体血量/效果断言）、`examples/yvanchuxiuzhen/fabao_skill_p02.exfp`（useair / sneak / cooldown clear / pdset 连续技能测试）、`examples/yvanchuxiuzhen/lianqi_assert.exfp`（方块 NBT / 容器槽位断言 + blockdata/containerset）、`examples/yvanchuxiuzhen/fixture_smoke.exfp`（fixture/cleanup，连续运行两次结果一致）、`examples/yvanchuxiuzhen/plugin_demo.exfp` + `examples/plugin-demo/`（测试扩展 SPI 示例插件 mod）。
+示例：`examples/yvanchuxiuzhen/fabao_skill_damage.exfp`（实体血量/效果断言）、`examples/yvanchuxiuzhen/fabao_skill_p02.exfp`（useair / sneak / cooldown clear / pdset 连续技能测试）、`examples/yvanchuxiuzhen/lianqi_assert.exfp`（方块 NBT / 容器槽位断言 + blockdata/containerset）、`examples/yvanchuxiuzhen/fixture_smoke.exfp`（fixture/cleanup，连续运行两次结果一致）、`examples/yvanchuxiuzhen/plugin_demo.exfp` + `examples/plugin-demo/`（测试扩展 SPI 示例插件 mod）、`examples/ci/`（CI 套件的通过/失败示例）。
+
+---
+
+## 结构化结果与 CI
+
+每次运行在日志旁输出机器可读结果：
+
+- `results/<runId>.json` — 运行状态、成功/失败数、耗时、文件路径，以及 `cases[]`：
+  每个用例含 `line`、`type`、`name`、`status`（`OK`/`FAILED`/`CANCELLED`）、`message`、
+  `startTick`/`endTick`/`durationTicks`；断言另有 `actual`/`expected`/`op`（同时放在 `data` 内）。
+  失败用例示例：
+
+  ```json
+  {"line": 5, "name": "assert var expected 11", "status": "FAILED",
+   "message": "var expected is '10' instead of '11'",
+   "actual": "10", "expected": "11", "op": "="}
+  ```
+- `results/<runId>.xml` — JUnit XML（`<testsuite>`，每个用例一个 `<testcase>`；
+  失败为 `<failure>`，取消为 `<skipped>`）。
+
+机器可读启动回执（单行 JSON，含 `runId`、`json`、`xml`、`log` 与初始状态）：
+
+```text
+efp script run <file> --json [continue]
+```
+
+顺序执行 CI 套件（上一个脚本结束后才启动下一个；任一失败返回非 0）：
+
+```bash
+node _test/run_suite.cjs pass_demo.exfp fabao_skill_p02.exfp
+# 环境变量：RCON_HOST / RCON_PORT / RCON_PASS / EFP_SUITE_TIMEOUT（毫秒）
+# 逐个输出 PASS/FAIL，失败时给出脚本行号与 actual/expected；
+# 汇总写入 results/suite_<ts>.json，任一失败/超时退出码为 1
+```
+
+说明：`--json` 与 `continue` 可组合（`--json continue` 失败后继续）。套件刻意串行——
+脚本按固定名字 spawn/despawn 假人，并发运行会互相干扰。
 
 示例脚本已放在 `examples/demo.exfp`、`examples/gui_advanced.exfp`（GUI 拖拽/光标丢弃/interactAt）、`examples/wait_until_demo/*.exfp` 与 `run/exfakeplayer/scripts/`，服务器内执行 `/efp script run demo.exfp` 即可。
 

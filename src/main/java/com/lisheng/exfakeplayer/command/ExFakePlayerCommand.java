@@ -300,9 +300,13 @@ public final class ExFakePlayerCommand {
                                 .then(Commands.argument("file", StringArgumentType.word())
                                         .suggests((c, b) -> SharedSuggestionProvider.suggest(
                                                 ScriptManager.get(c.getSource().getServer()).listScripts(), b))
-                                        .executes(ctx -> scriptRun(ctx, StringArgumentType.getString(ctx, "file"), false))
+                                        .executes(ctx -> scriptRun(ctx, StringArgumentType.getString(ctx, "file"), false, false))
                                         .then(Commands.literal("continue")
-                                                .executes(ctx -> scriptRun(ctx, StringArgumentType.getString(ctx, "file"), true)))))
+                                                .executes(ctx -> scriptRun(ctx, StringArgumentType.getString(ctx, "file"), true, false)))
+                                        .then(Commands.literal("--json")
+                                                .executes(ctx -> scriptRun(ctx, StringArgumentType.getString(ctx, "file"), false, true))
+                                                .then(Commands.literal("continue")
+                                                        .executes(ctx -> scriptRun(ctx, StringArgumentType.getString(ctx, "file"), true, true))))))
                         .then(Commands.literal("list").executes(ExFakePlayerCommand::scriptList))
                         .then(Commands.literal("status").executes(ExFakePlayerCommand::scriptStatus))
                         .then(Commands.literal("stop")
@@ -511,7 +515,7 @@ public final class ExFakePlayerCommand {
                 "/efp 状态准备：blockdata merge <x y z> <snbt> | containerset <x y z> <slot> <item> [count] [snbt]",
                 "/efp 夹具：fixture platform <r> | fixture arena [r] | fixture player | cleanup entities tag:<tag> | cleanup blocks <x1 y1 z1> <x2 y2 z2>",
                 "/efp 扩展 SPI：ExFakePlayerTestPlugin（Forge 事件 ExFakePlayerTestPluginEvent 或 ServiceLoader；示例 examples/plugin-demo）",
-                "/efp script run <file> | list | status | stop <runId>",
+                "/efp script run <file> [continue] [--json] | list | status | stop <runId>",
                 "/efp script 观测：capture <var> e:<selector> health|effect:<id> | block <pos> <nbtPath> | container <pos> <slot>",
                 "/efp script 断言：assert entity <selector> health|effect|exists ... | assert blocknbt <pos> <path> <op> <value> | assert container <pos> <slot> <item>",
                 "/efp selftest                     内置自动化验收脚本",
@@ -527,20 +531,31 @@ public final class ExFakePlayerCommand {
     // 脚本
     // ------------------------------------------------------------------
 
-    private static int scriptRun(CommandContext<CommandSourceStack> ctx, String file, boolean continueOnError) {
+    private static int scriptRun(CommandContext<CommandSourceStack> ctx, String file,
+                                 boolean continueOnError, boolean jsonOutput) {
         CommandSourceStack source = ctx.getSource();
         ScriptManager manager = ScriptManager.get(source.getServer());
         try {
             String content = manager.readScript(file);
             ScriptRunner runner = manager.run(file, content, source, !continueOnError, 24000);
-            source.sendSuccess(() -> Component.literal("[efp] script started: " + runner.runId()
-                    + " (" + file + "), log: " + runner.logFile()), false);
+            if (jsonOutput) {
+                // 机器可读启动回执：runId/state/json/xml/log 路径；最终结果写入 runner.jsonFile()
+                String ack = runner.toJson().toString();
+                source.sendSuccess(() -> Component.literal(ack), false);
+            } else {
+                source.sendSuccess(() -> Component.literal("[efp] script started: " + runner.runId()
+                        + " (" + file + "), log: " + runner.logFile()), false);
+            }
             return 1;
         } catch (ScriptParser.ScriptException e) {
-            source.sendFailure(Component.literal("[efp] script parse error: " + e.getMessage()));
+            source.sendFailure(Component.literal(jsonOutput
+                    ? "{\"error\":\"parse error\",\"message\":\"" + e.getMessage().replace("\"", "'") + "\"}"
+                    : "[efp] script parse error: " + e.getMessage()));
             return 0;
         } catch (Exception e) {
-            source.sendFailure(Component.literal("[efp] script error: " + e.getMessage()));
+            source.sendFailure(Component.literal(jsonOutput
+                    ? "{\"error\":\"script error\",\"message\":\"" + e.getMessage().replace("\"", "'") + "\"}"
+                    : "[efp] script error: " + e.getMessage()));
             return 0;
         }
     }
