@@ -2,6 +2,9 @@
 # 需要：yvanchuxiuzhen 模组（/yvanchu、/xiuxian、/lingmai 命令）、enableDaoshang=true
 despawn xiu_bot
 spawn xiu_bot
+# 稳定 UUID 后 playerdata 会持久化：先重置为全新角色（境界从 0 开始）
+xiu_bot fixture playerdata
+wait 5
 server gamemode creative xiu_bot
 wait 20
 server fill -2 199 -2 2 199 2 minecraft:stone

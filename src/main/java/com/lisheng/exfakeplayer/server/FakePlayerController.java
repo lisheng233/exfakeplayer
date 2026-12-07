@@ -149,7 +149,7 @@ public final class FakePlayerController {
         if (removed) {
             return;
         }
-        this.client.tick();
+        this.client.tick(this.server.getTickCount());
         this.client.pump();
         ServerPlayer current = player();
         if (current.hasDisconnected()) {

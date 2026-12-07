@@ -128,12 +128,16 @@ public final class GuiActions {
     public ActionResult openBlock(BlockPos pos) {
         ServerPlayer player = player();
         String before = player.containerMenu.getClass().getName();
+        int beforeId = player.containerMenu.containerId;
         ActionResult use = this.actions.useOn(pos, null);
         if (!use.isOk()) {
             return use;
         }
-        String after = player.containerMenu.getClass().getName();
-        if (after.equals(before)) {
+        var menu = player.containerMenu;
+        // 同一菜单再次被打开时类名不变但 containerId 会变化；不能只看类名。
+        boolean opened = menu != player.inventoryMenu
+                && (menu.containerId != beforeId || !menu.getClass().getName().equals(before));
+        if (!opened) {
             return ActionResult.failed("block at " + pos.toShortString() + " did not open a menu (it may not be a container)");
         }
         return this.describeMenu("opened menu from block " + pos.toShortString());

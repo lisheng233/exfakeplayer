@@ -342,6 +342,13 @@ log tick=${tick} rand=${rand:1:100}
   - `fixture player` — 重置背包/效果/冷却/持久化数据/生命并回到出生点
   - `cleanup entities tag:<tag> | type:<entityId> | @e[...]` — 移除匹配实体（跳过玩家）
   - `cleanup blocks <x1> <y1> <z1> <x2> <y2> <z2>` — 区域填充空气（上限 32768 格）
+  - `random seed <long>` / `random next <double>` — 测试专用随机控制：按字段类型反射改写
+    `ServerLevel.random` 的 LCG 状态（兼容生产 SRG，无需 Mixin）。`random next 0.9` 使下一次
+    `nextDouble()` ≈0.9，20% 成功率的配方必失败；`random next 0.01` 必成功
+  - `net delay <ticks> [jitter]` / `net reorder <on|off>` / `net clear` / `net status` — 模拟客户端
+    包延迟、抖动与同一 tick 内乱序（Clientbound）；`net clear` 立即投递积压包
+  - `disconnect` / `reconnect` — 断开假玩家连接；或断开后用同一 UUID/位置/游戏模式重新登录，
+    验证 playerdata、容器与能力值重连同步
 - 条件等待：`waituntil <player> <条件...> [timeout <ticks>]`、`waituntil block|blocknbt|entity|container|var <条件...> [timeout <ticks>]`；也可写成玩家作用域 `<player> waituntil <条件...>`
 - 变量断言：`assert var <name> <expected>`（字符串/数值相等）或 `assert var <name> <op> <value>`（`> >= < <= =`）
 - 玩家（`<name> <action ...>`）：与命令动作一致，额外支持玩家断言：
@@ -351,7 +358,7 @@ log tick=${tick} rand=${rand:1:100}
   例：`bot1 render`、`bot1 render obj`、`bot1 render 384 front,top`、`bot1 render other_bot views 512`
 - 失败策略：默认遇到失败立即停止（`/efp script run <file>`）；`/efp script run <file> continue` 继续执行。
 
-示例：`examples/yvanchuxiuzhen/fabao_upgrade.exfp` + `fabao_skills.exfp`（P1-6 回归套件）、`examples/yvanchuxiuzhen/fabao_skill_damage.exfp`（实体血量/效果断言）、`examples/yvanchuxiuzhen/fabao_skill_p02.exfp`（useair / sneak / cooldown clear / pdset 连续技能测试）、`examples/yvanchuxiuzhen/lianqi_assert.exfp`（方块 NBT / 容器槽位断言 + blockdata/containerset）、`examples/yvanchuxiuzhen/fixture_smoke.exfp`（fixture/cleanup，连续运行两次结果一致）、`examples/yvanchuxiuzhen/plugin_demo.exfp` + `examples/plugin-demo/`（测试扩展 SPI 示例插件 mod）、`examples/ci/`（CI 套件的通过/失败/跳过示例）、`examples/visual/`（视觉基线对比示例）。
+示例：`examples/yvanchuxiuzhen/fabao_upgrade.exfp` + `fabao_skills.exfp`（P1-6 回归套件）、`examples/yvanchuxiuzhen/fabao_skill_damage.exfp`（实体血量/效果断言）、`examples/yvanchuxiuzhen/fabao_skill_p02.exfp`（useair / sneak / cooldown clear / pdset 连续技能测试）、`examples/yvanchuxiuzhen/lianqi_assert.exfp`（方块 NBT / 容器槽位断言 + blockdata/containerset）、`examples/yvanchuxiuzhen/fixture_smoke.exfp`（fixture/cleanup，连续运行两次结果一致）、`examples/yvanchuxiuzhen/plugin_demo.exfp` + `examples/plugin-demo/`（测试扩展 SPI 示例插件 mod）、`examples/ci/`（CI 套件的通过/失败/跳过示例）、`examples/visual/`（视觉基线对比示例）、`examples/network/net_fault.exfp`（包延迟/乱序 + 重连同步）。
 
 ---
 
@@ -412,6 +419,18 @@ _test/run_regression.sh
 宗门场景（`sect_defense`、`recruit`）暂未纳入套件：当前 dev 运行环境没有 `yvanchuzongmen`
 （以及 `diguoshidai`、`yvanchuxiuzhenfulu`、`yvanchujiguan`），且招募流程需要客户端自定义包往返。
 需要先接入这套运行环境（并加一个宗门侧 SPI 动作），再补这两个脚本。
+
+### 故障注入与确定性随机
+
+- `random seed <long>` 设置假玩家所在 `ServerLevel.random` 的原版 LCG 状态；`random next <double>`
+  搜索一个使下一次 `nextDouble()` 落在目标 ±1e-4 内的状态并报告预测值。实现按字段类型（AtomicLong）
+  反射，生产 SRG 同样可用，不需要 Mixin；非原版随机源会明确报错。
+  `examples/yvanchuxiuzhen/fabao_upgrade.exfp` 用它让 20% 成功率的炼器必失败（产出火药），再必成功。
+- `net delay/reorder` 把 Clientbound 包积压在模拟客户端中延迟投递（同一 tick 内可选倒序），
+  传送确认也会一起延迟。`examples/network/net_fault.exfp` 在延迟+抖动+乱序下完成传送、开箱并断言
+  菜单/容器状态，然后重连验证同步。
+- `reconnect` 移除玩家后立即用同一离线 UUID、位置与游戏模式重新登录；playerdata（背包）与世界容器
+  保持，示例中有断言。注意：箱子上方有实心方块会导致原版无法打开，夹具需清空上方空间。
 
 示例脚本已放在 `examples/demo.exfp`、`examples/gui_advanced.exfp`（GUI 拖拽/光标丢弃/interactAt）、`examples/wait_until_demo/*.exfp` 与 `run/exfakeplayer/scripts/`，服务器内执行 `/efp script run demo.exfp` 即可。
 

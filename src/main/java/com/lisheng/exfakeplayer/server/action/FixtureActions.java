@@ -22,9 +22,12 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 
 /**
  * 测试夹具与清理动作（P0-3）：
@@ -152,6 +155,47 @@ public final class FixtureActions {
         this.controller.client().pump();
         return ActionResult.success("player reset: items=" + items + ", effects=" + effects
                 + ", pdcKeys=" + pdcKeys + ", spawn=" + spawn.toShortString());
+    }
+
+    /**
+     * fixture playerdata：断开连接、删除该 UUID 的 playerdata 文件后重新登录。
+     * 用于需要“全新角色”（能力值/境界/绑定等归零）的确定性回归。
+     */
+    public ActionResult resetPlayerData() {
+        ServerPlayer player = player();
+        String name = this.controller.name();
+        UUID uuid = this.controller.uuid();
+        var level = player.serverLevel();
+        var pos = player.position();
+        float yaw = player.getYRot();
+        float pitch = player.getXRot();
+        var mode = player.gameMode.getGameModeForPlayer();
+        ActionResult removed = this.controller.manager().remove(name);
+        if (!removed.isOk()) {
+            return removed;
+        }
+        int deleted = 0;
+        try {
+            Path dir = this.controller.server().getWorldPath(net.minecraft.world.level.storage.LevelResource.PLAYER_DATA_DIR);
+            for (String suffix : new String[]{".dat", ".dat_old"}) {
+                if (Files.deleteIfExists(dir.resolve(uuid.toString() + suffix))) {
+                    deleted++;
+                }
+            }
+        } catch (Throwable t) {
+            return ActionResult.failed("playerdata reset failed after disconnect: " + t);
+        }
+        ActionResult spawned = this.controller.manager().spawn(name, level, pos, yaw, pitch, uuid);
+        if (spawned.isFailed()) {
+            return spawned;
+        }
+        FakePlayerController fresh = this.controller.manager().get(name);
+        if (fresh != null && mode != null) {
+            fresh.actions().setGameMode(mode.getName());
+        }
+        return ActionResult.success("playerdata reset + respawned: " + name
+                + " (deleted " + deleted + " file(s)) at "
+                + String.format(Locale.ROOT, "%.2f,%.2f,%.2f", pos.x, pos.y, pos.z));
     }
 
     private static BlockPos findSpawnStandPosition(ServerLevel level, BlockPos spawn) {

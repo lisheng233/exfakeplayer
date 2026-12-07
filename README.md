@@ -242,12 +242,19 @@ Statements:
   - `fixture player` — reset inventory/effects/cooldowns/persistent data/health and teleport back to spawn
   - `cleanup entities tag:<tag> | type:<entityId> | @e[...]` — discard matching entities (players are skipped)
   - `cleanup blocks <x1> <y1> <z1> <x2> <y2> <z2>` — fill the region with air (max 32768 blocks)
+  - `random seed <long>` / `random next <double>` — test-only control of `ServerLevel.random`
+    (vanilla LCG state via reflection, production-safe, no Mixin): `random next 0.9` makes the next
+    `nextDouble()` ≈0.9, so a 20% recipe fails deterministically; `random next 0.01` succeeds
+  - `net delay <ticks> [jitter]` / `net reorder <on|off>` / `net clear` / `net status` — simulated
+    client packet delay, jitter and same-tick reordering (clientbound); `net clear` flushes pending
+  - `disconnect` / `reconnect` — drop the fake player's connection, or disconnect + re-login with the
+    same UUID/position/game mode to verify playerdata, container and capability resync
 - Conditional wait: `waituntil <player> <condition...> [timeout <ticks>]`, `waituntil block|blocknbt|entity|container|var <condition...> [timeout]`, or `<player> waituntil <condition...>`
 - Player assertions: `assert alive|dead|held <item>|inv <item> [count]|slot <i> <item>|menuslot <i> <item>|cursor <empty|itemId>|menu <name>|health <op> <v>|pos <x y z> [tol]|block <x y z> <id>|cap <name>|riding [type]|notriding|chat <text...>`
 - Render actions (client must be online): `render [target] [views|obj] [size] [front,left,...]`
 - Fail policy: stop at first failure by default; `/efp script run <file> continue` to keep going.
 
-Examples: `examples/demo.exfp`, `examples/gui_advanced.exfp` (drag / cursor drop / interactAt), `examples/wait_until_demo/`, `examples/render_test.exfp`, `examples/yvanchuxiuzhen/fabao_upgrade.exfp` + `fabao_skills.exfp` (P1-6 regression suite), `examples/yvanchuxiuzhen/fabao_skill_damage.exfp` (entity health/effect asserts), `examples/yvanchuxiuzhen/fabao_skill_p02.exfp` (useair / sneak / cooldown clear / pdset), `examples/yvanchuxiuzhen/lianqi_assert.exfp` (block NBT / container slot asserts + blockdata/containerset), `examples/yvanchuxiuzhen/fixture_smoke.exfp` (fixture/cleanup, idempotent double run), `examples/yvanchuxiuzhen/plugin_demo.exfp` + `examples/plugin-demo/` (test plugin SPI example mod), `examples/ci/` (pass/fail/skip demos for the CI runner), `examples/visual/` (baseline-diff demos).
+Examples: `examples/demo.exfp`, `examples/gui_advanced.exfp` (drag / cursor drop / interactAt), `examples/wait_until_demo/`, `examples/render_test.exfp`, `examples/yvanchuxiuzhen/fabao_upgrade.exfp` + `fabao_skills.exfp` (P1-6 regression suite), `examples/yvanchuxiuzhen/fabao_skill_damage.exfp` (entity health/effect asserts), `examples/yvanchuxiuzhen/fabao_skill_p02.exfp` (useair / sneak / cooldown clear / pdset), `examples/yvanchuxiuzhen/lianqi_assert.exfp` (block NBT / container slot asserts + blockdata/containerset), `examples/yvanchuxiuzhen/fixture_smoke.exfp` (fixture/cleanup, idempotent double run), `examples/yvanchuxiuzhen/plugin_demo.exfp` + `examples/plugin-demo/` (test plugin SPI example mod), `examples/ci/` (pass/fail/skip demos for the CI runner), `examples/visual/` (baseline-diff demos), `examples/network/net_fault.exfp` (packet delay/reorder + reconnect sync).
 
 ---
 
@@ -312,6 +319,23 @@ Sect scenarios (`sect_defense`, `recruit`) are not part of the suite yet: `yvanc
 (+ `diguoshidai`, `yvanchuxiuzhenfulu`, `yvanchujiguan`) is not part of the current dev runtime,
 and the recruit flow needs a client-packet round trip. Integrate that stack (plus a zongmen-side
 SPI action) before adding those scripts.
+
+### Fault injection & deterministic randomness
+
+- `random seed <long>` sets the vanilla LCG state of the fake player's `ServerLevel.random`;
+  `random next <double>` searches a state whose next `nextDouble()` matches the target within
+  1e-4 and reports the predicted value. This mutates the `AtomicLong` seed field by type, so it
+  works in production SRG too and needs no Mixin (non-vanilla random sources fail explicitly).
+  `examples/yvanchuxiuzhen/fabao_upgrade.exfp` uses it to force the 20%-success refining recipe
+  to fail (gunpowder output) and then to succeed.
+- `net delay/reorder` holds clientbound packets in the simulated client and delivers them on
+  later ticks (optionally reversed within a tick); teleport acknowledgements are delayed with
+  them. `examples/network/net_fault.exfp` teleports, opens a chest and asserts menu/container
+  state under delay+jitter+reorder, then reconnects.
+- `reconnect` removes the player and immediately logs in again with the same offline UUID,
+  position and game mode; playerdata (inventory) and world containers persist, which the same
+  example verifies. A solid block above a chest prevents vanilla from opening it — clear the
+  space in fixtures.
 
 ### Visual regression
 

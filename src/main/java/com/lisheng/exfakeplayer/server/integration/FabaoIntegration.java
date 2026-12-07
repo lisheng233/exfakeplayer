@@ -27,6 +27,19 @@ public final class FabaoIntegration {
     }
 
     public static ActionResult unbind(ServerPlayer player) {
+        try {
+            // 幂等：未绑定时直接视为成功（测试脚本可以无条件先解绑）
+            Object data = Class.forName(MANAGER_CLASS)
+                    .getMethod("get", ServerPlayer.class)
+                    .invoke(null, player);
+            if (data == null) {
+                return ActionResult.success("no bound treasure");
+            }
+        } catch (ClassNotFoundException e) {
+            return ActionResult.failed("fabaokuozhan mod not loaded");
+        } catch (Throwable t) {
+            return ActionResult.failed("fabaounbind error: " + t);
+        }
         return invokeResult("unbind", player, "fabaounbind");
     }
 

@@ -1,6 +1,9 @@
 # 法宝 + 炼丹联调（需要 fabaokuozhan / yvanchuliandan 子模组）
 despawn fabao_bot
 spawn fabao_bot
+# 稳定 UUID 后 playerdata 会持久化：先重置为全新角色（境界/绑定等归零）
+fabao_bot fixture playerdata
+wait 5
 server gamemode creative fabao_bot
 wait 20
 server fill -2 199 -2 2 199 2 minecraft:stone
@@ -20,6 +23,8 @@ fabao_bot slot 0
 fabao_bot creativeset 45 fabaokuozhan:caiitem04 1 {caiitem:4,display:{Name:'{"text":"fabao_bot的精血"}'}}
 wait 2
 
+# 认主前先幂等解绑（本命法宝记录在 mod SavedData，不随 playerdata 删除）
+fabao_bot fabaounbind
 # 认主（反射调用 BoundTreasureManager.bindWithBlood，真实服务端业务路径）
 fabao_bot fabaobind
 fabao_bot fabaostatus

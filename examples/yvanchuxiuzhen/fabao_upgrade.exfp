@@ -44,6 +44,8 @@ upg_bot containerset 2 200 2 3 fabaokuozhan:yuehua_jin 4
 upg_bot containerset 2 200 2 4 fabaokuozhan:cailiao26 4
 upg_bot containerset 2 200 2 5 minecraft:paper 1 {tuzhi:33}
 wait 2
+upg_bot openblock 2 200 2
+upg_bot assert menu Lianqi
 upg_bot button 0
 wait 2
 assert blocknbt 2 200 2 ForgeData.kaishi = 1
@@ -63,6 +65,8 @@ upg_bot containerset 2 200 2 3 fabaokuozhan:moyuan_jin 4
 upg_bot containerset 2 200 2 4 fabaokuozhan:cailiao26 4
 upg_bot containerset 2 200 2 5 minecraft:paper 1 {tuzhi:32}
 wait 2
+upg_bot openblock 2 200 2
+upg_bot assert menu Lianqi
 upg_bot button 0
 wait 2
 assert blocknbt 2 200 2 ForgeData.craftSuccess = 1
@@ -81,10 +85,49 @@ upg_bot containerset 2 200 2 5 minecraft:paper 1 {tuzhi:33}
 upg_bot blockdata merge 2 200 2 {ForgeData:{dingluLEVEL:8}}
 wait 3
 assert blocknbt 2 200 2 ForgeData.effective = 8
+upg_bot openblock 2 200 2
+upg_bot assert menu Lianqi
 upg_bot button 0
 wait 2
 assert blocknbt 2 200 2 ForgeData.kaishi = 0
 assert container 2 200 2 1 fabaokuozhan:fabao_starfall_sword
+
+# ===== 随机失败分支（确定性）：lianqi=0（成功率 20%），强制下一次随机数 0.9 → 失败（产出火药）=====
+upg_bot pdset lianqi 0
+upg_bot blockdata merge 2 200 2 {ForgeData:{dingluLEVEL:9}}
+wait 3
+assert blocknbt 2 200 2 ForgeData.effective = 9
+# 校验分支留下的星陨配方材料仍在槽位里，直接使用
+upg_bot containerset 2 200 2 6 minecraft:air
+wait 2
+upg_bot random next 0.9
+upg_bot openblock 2 200 2
+upg_bot assert menu Lianqi
+upg_bot button 0
+wait 2
+assert blocknbt 2 200 2 ForgeData.craftSuccess = 0
+assert blocknbt 2 200 2 ForgeData.leixing = -1
+waituntil container 2 200 2 6 minecraft:gunpowder timeout 200
+assert container 2 200 2 6 minecraft:gunpowder
+
+# ===== 随机成功分支（确定性）：强制 0.01 → 成功（lianqi=0 时成功率仅 20%）=====
+upg_bot containerset 2 200 2 6 minecraft:air
+upg_bot containerset 2 200 2 0 minecraft:paper 1 {yaodan5:9}
+upg_bot containerset 2 200 2 1 fabaokuozhan:fabao_starfall_sword 1
+upg_bot containerset 2 200 2 2 fabaokuozhan:xingchen_jin 4
+upg_bot containerset 2 200 2 3 fabaokuozhan:yuehua_jin 4
+upg_bot containerset 2 200 2 4 fabaokuozhan:cailiao26 4
+upg_bot containerset 2 200 2 5 minecraft:paper 1 {tuzhi:33}
+wait 2
+upg_bot random next 0.01
+upg_bot openblock 2 200 2
+upg_bot assert menu Lianqi
+upg_bot button 0
+wait 2
+assert blocknbt 2 200 2 ForgeData.craftSuccess = 1
+assert blocknbt 2 200 2 ForgeData.leixing = 35
+waituntil container 2 200 2 6 fabaokuozhan:fabao_up_star timeout 300
+assert container 2 200 2 6 fabaokuozhan:fabao_up_star
 
 # 恢复 9 级鼎并收尾
 upg_bot blockdata merge 2 200 2 {ForgeData:{dingluLEVEL:9}}

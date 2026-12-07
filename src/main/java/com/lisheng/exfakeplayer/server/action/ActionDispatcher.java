@@ -290,8 +290,57 @@ public final class ActionDispatcher {
                 }
                 return actions.clearCooldown(args.size() > 1 ? args.get(1) : null);
             }
+            case "random": {
+                require(args, 2, "random seed <long> | random next <double>");
+                var level = controller.player().serverLevel();
+                if (args.get(0).equalsIgnoreCase("seed")) {
+                    return RandomControl.seed(level, Long.parseLong(args.get(1)));
+                }
+                if (args.get(0).equalsIgnoreCase("next")) {
+                    return RandomControl.nextDouble(level, Double.parseDouble(args.get(1)));
+                }
+                return ActionResult.failed("usage: random seed <long> | random next <double>");
+            }
+            case "net": {
+                require(args, 1, "net delay <ticks> [jitter] | net reorder <on|off> | net clear | net status");
+                switch (args.get(0).toLowerCase()) {
+                    case "delay": {
+                        require(args, 2, "net delay <ticks> [jitter]");
+                        int delay = Integer.parseInt(args.get(1));
+                        int jitter = args.size() > 2 ? Integer.parseInt(args.get(2)) : 0;
+                        controller.client().setNetworkFault(delay, jitter);
+                        return ActionResult.success("net delay=" + Math.max(0, delay)
+                                + " jitter=" + Math.max(0, jitter));
+                    }
+                    case "reorder": {
+                        require(args, 2, "net reorder <on|off>");
+                        boolean on = args.get(1).equalsIgnoreCase("on")
+                                || args.get(1).equalsIgnoreCase("true");
+                        controller.client().setReorderPackets(on);
+                        return ActionResult.success("net reorder=" + on);
+                    }
+                    case "clear": {
+                        controller.client().clearNetworkFault();
+                        return ActionResult.success("net fault cleared");
+                    }
+                    case "status":
+                        return ActionResult.success("net delay=" + controller.client().packetDelayTicks()
+                                + " jitter=" + controller.client().packetJitterTicks()
+                                + " reorder=" + controller.client().reorderPackets()
+                                + " pending=" + controller.client().pendingPackets());
+                    default:
+                        return ActionResult.failed("usage: net delay <ticks> [jitter]"
+                                + " | net reorder <on|off> | net clear | net status");
+                }
+            }
+            case "disconnect": {
+                return controller.manager().remove(controller.name());
+            }
+            case "reconnect": {
+                return actions.reconnect();
+            }
             case "fixture": {
-                require(args, 1, "fixture platform <radius> | fixture arena [radius] | fixture player");
+                require(args, 1, "fixture platform <radius> | fixture arena [radius] | fixture player | fixture playerdata");
                 switch (args.get(0).toLowerCase()) {
                     case "platform": {
                         require(args, 2, "fixture platform <radius>");
@@ -303,6 +352,8 @@ public final class ActionDispatcher {
                     }
                     case "player":
                         return actions.fixtures().resetPlayer();
+                    case "playerdata":
+                        return actions.fixtures().resetPlayerData();
                     default: {
                         var pluginFixture = com.lisheng.exfakeplayer.server.plugin.PluginManager
                                 .fixture(args.get(0));
@@ -312,7 +363,7 @@ public final class ActionDispatcher {
                                     args.subList(1, args.size()));
                         }
                         return ActionResult.failed("unknown fixture: " + args.get(0)
-                                + " (use platform|arena|player, or a registered plugin fixture)");
+                                + " (use platform|arena|player|playerdata, or a registered plugin fixture)");
                     }
                 }
             }

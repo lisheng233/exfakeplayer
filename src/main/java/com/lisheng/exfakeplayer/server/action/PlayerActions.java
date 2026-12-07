@@ -363,21 +363,16 @@ public final class PlayerActions {
         return InteractionHand.MAIN_HAND;
     }
 
+    /**
+     * 选择离玩家视线最近的方块面：方向 = 方块中心 -> 眼睛。
+     * （旧实现用反方向，会点到底面，服务端对部分容器的底面点击会拒绝。）
+     */
     private Direction preferredFace(BlockPos pos) {
         ServerPlayer player = player();
         Vec3 eye = player.getEyePosition(1.0F);
         Vec3 center = Vec3.atCenterOf(pos);
-        Vec3 delta = center.subtract(eye);
-        double ax = Math.abs(delta.x);
-        double ay = Math.abs(delta.y);
-        double az = Math.abs(delta.z);
-        if (ay >= ax && ay >= az) {
-            return delta.y > 0 ? Direction.UP : Direction.DOWN;
-        }
-        if (ax >= az) {
-            return delta.x > 0 ? Direction.EAST : Direction.WEST;
-        }
-        return delta.z > 0 ? Direction.SOUTH : Direction.NORTH;
+        Vec3 delta = eye.subtract(center);
+        return Direction.getNearest(delta.x, delta.y, delta.z);
     }
 
     // ------------------------------------------------------------------
@@ -819,6 +814,36 @@ public final class PlayerActions {
         } catch (NumberFormatException e) {
             return null;
         }
+    }
+
+    /**
+     * reconnect：断开当前连接后用同一 UUID / 位置 / 游戏模式重新登录。
+     * 用于验证重连后的背包（playerdata）、容器与能力值同步。
+     */
+    public ActionResult reconnect() {
+        ServerPlayer player = player();
+        String name = this.controller.name();
+        var uuid = this.controller.uuid();
+        var level = player.serverLevel();
+        Vec3 pos = player.position();
+        float yaw = player.getYRot();
+        float pitch = player.getXRot();
+        GameType mode = player.gameMode.getGameModeForPlayer();
+        ActionResult removed = this.controller.manager().remove(name);
+        if (!removed.isOk()) {
+            return removed;
+        }
+        ActionResult spawned = this.controller.manager().spawn(name, level, pos, yaw, pitch, uuid);
+        if (spawned.isFailed()) {
+            return spawned;
+        }
+        FakePlayerController fresh = this.controller.manager().get(name);
+        if (fresh != null && mode != null) {
+            fresh.actions().setGameMode(mode.getName());
+        }
+        return ActionResult.success("reconnected fake player " + name,
+                Map.of("uuid", uuid.toString(),
+                        "pos", String.format("%.2f,%.2f,%.2f", pos.x, pos.y, pos.z)));
     }
 
     public ActionResult closeContainer() {

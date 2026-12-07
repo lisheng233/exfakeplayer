@@ -44,6 +44,9 @@ import java.util.List;
  * bot1 blockdata merge 10 64 5 {ForgeData:{huoyan:1}}
  * bot1 containerset 10 64 5 1 minecraft:iron_ingot 2
  * bot1 cooldown clear all          清物品冷却
+ * bot1 random next 0.9            控制下一次 nextDouble（20% 成功率的配方必失败）
+ * bot1 net delay 2 2              模拟客户端包延迟 + 抖动（net reorder on/off）
+ * bot1 reconnect                  断线重连（同 UUID/位置/游戏模式）
  *
  * # 测试夹具与清理（P0-3）
  * bot1 fixture arena 8             清天气/时间/难度 + 关自然生成 + 隔离平台

@@ -515,6 +515,7 @@ public final class ExFakePlayerCommand {
                 "/efp 状态准备：blockdata merge <x y z> <snbt> | containerset <x y z> <slot> <item> [count] [snbt]",
                 "/efp 夹具：fixture platform <r> | fixture arena [r] | fixture player | cleanup entities tag:<tag> | cleanup blocks <x1 y1 z1> <x2 y2 z2>",
                 "/efp 视觉：assert render [player] <view> <baseline> <threshold>（需 runClient 在线；无基线自动记录）",
+                "/efp 故障注入：random seed <n>|next <d> | net delay|reorder|clear|status | disconnect|reconnect",
                 "/efp 扩展 SPI：ExFakePlayerTestPlugin（Forge 事件 ExFakePlayerTestPluginEvent 或 ServiceLoader；示例 examples/plugin-demo）",
                 "/efp script run <file> [continue] [--json] | list | status | stop <runId>",
                 "/efp script 观测：capture <var> e:<selector> health|effect:<id> | block <pos> <nbtPath> | container <pos> <slot>",

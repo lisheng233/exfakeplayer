@@ -34,7 +34,7 @@ assert var tb 1
 
 # 目标：高血量僵尸，站在旁边 1.5 格（useair 仍然不会打到它）
 server kill @e[type=minecraft:zombie,tag=p02_target]
-server summon minecraft:zombie 2.0 200 0.5 {Tags:["p02_target"],NoAI:1b,Silent:1b,PersistenceRequired:1b,Attributes:[{Name:"generic.max_health",Base:9000.0}],Health:9000.0f}
+server summon minecraft:zombie 2.0 200 0.5 {Tags:["p02_target"],NoAI:1b,Silent:1b,PersistenceRequired:1b,ArmorItems:[{},{},{},{id:"minecraft:leather_helmet",Count:1b}],Attributes:[{Name:"generic.max_health",Base:9000.0}],Health:9000.0f}
 wait 10
 assert entity @e[tag=p02_target,limit=1] exists
 capture hp0 e:@e[tag=p02_target,limit=1] health
@@ -48,14 +48,16 @@ capture hp1 e:@e[tag=p02_target,limit=1] health
 assert var hp1 < ${hp0}
 assert entity @e[tag=p02_target,limit=1] health < ${hp0}
 
-# 冷却期内再次 useair 不应生效
+# 冷却期内再次 useair 不应生效（等待无敌帧结束，确保只看冷却门控）
+wait 20
 p02_bot useair
 wait 3
 capture hp2 e:@e[tag=p02_target,limit=1] health
 assert var hp2 = ${hp1}
 
-# cooldown clear 后可立即再次释放
+# cooldown clear 后可立即再次释放（再等无敌帧结束，伤害完整生效）
 p02_bot cooldown clear all
+wait 20
 p02_bot useair
 wait 3
 capture hp3 e:@e[tag=p02_target,limit=1] health
@@ -72,6 +74,7 @@ p02_bot sneak off
 
 # ===== 血煞·极 skill1：范围吸血伤害 =====
 p02_bot cooldown clear all
+wait 20
 p02_bot creativeset 36 fabaokuozhan:fabao_up_blood 1
 p02_bot slot 0
 p02_bot useair

@@ -14,7 +14,10 @@ import net.minecraft.server.level.ServerPlayer;
 import javax.annotation.Nullable;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Iterator;
 import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * 模拟客户端：挂在真实 {@link ServerPlayer} 的 {@link Connection} 出口上，
@@ -24,6 +27,9 @@ import java.util.List;
 public final class SimulatedClient {
 
     public record ChatEntry(long tick, String text, boolean overlay) {
+    }
+
+    private record Delayed(Packet<?> packet, long dueTick) {
     }
 
     private static final int MAX_LOG = 500;
@@ -55,6 +61,12 @@ public final class SimulatedClient {
     private int selectedSlot = -1;
     private int receivedPackets;
     private int ackedTeleports;
+    // 测试专用网络故障注入：客户端包延迟/抖动/乱序
+    private int packetDelayTicks;
+    private int packetJitterTicks;
+    private boolean reorderPackets;
+    private long serverTick;
+    private final ArrayDeque<Delayed> delayedPackets = new ArrayDeque<>();
 
     public SimulatedClient(Connection connection) {
         this.connection = connection;
@@ -78,23 +90,100 @@ public final class SimulatedClient {
         return player;
     }
 
-    public void tick() {
+    public void tick(long serverTick) {
         this.tickCounter++;
+        this.serverTick = serverTick;
+        deliverDuePackets();
     }
 
     /**
      * 取出并处理当前所有已排队的 Clientbound 数据包。
      * 服务端发包通过 EmbeddedEventLoop 排队，这里驱动执行并消费。
+     * 当开启了网络故障注入时，包会按 due tick 延迟投递（见 {@link #tick(long)}）。
      */
     public void pump() {
         this.channel.runPendingTasks();
         Object message;
+        boolean faultActive = this.packetDelayTicks > 0 || this.packetJitterTicks > 0 || this.reorderPackets;
         while ((message = this.channel.readOutbound()) != null) {
             if (message instanceof Packet<?> packet) {
-                this.receivedPackets++;
-                this.handlePacket(packet);
+                if (!faultActive) {
+                    this.receivedPackets++;
+                    this.handlePacket(packet);
+                } else {
+                    long due = this.serverTick + Math.max(0, this.packetDelayTicks)
+                            + (this.packetJitterTicks > 0
+                            ? ThreadLocalRandom.current().nextInt(this.packetJitterTicks + 1) : 0)
+                            + (this.reorderPackets ? 1 : 0);
+                    this.delayedPackets.addLast(new Delayed(packet, due));
+                }
             }
         }
+    }
+
+    private void deliverDuePackets() {
+        if (this.delayedPackets.isEmpty()) {
+            return;
+        }
+        List<Delayed> due = new ArrayList<>();
+        Iterator<Delayed> iterator = this.delayedPackets.iterator();
+        while (iterator.hasNext()) {
+            Delayed delayed = iterator.next();
+            if (delayed.dueTick() <= this.serverTick) {
+                due.add(delayed);
+                iterator.remove();
+            }
+        }
+        if (this.reorderPackets && due.size() > 1) {
+            Collections.reverse(due);
+        }
+        for (Delayed delayed : due) {
+            this.receivedPackets++;
+            this.handlePacket(delayed.packet());
+        }
+    }
+
+    /**
+     * 测试专用：客户端包延迟 + 抖动（tick）。
+     */
+    public void setNetworkFault(int delayTicks, int jitterTicks) {
+        this.packetDelayTicks = Math.max(0, delayTicks);
+        this.packetJitterTicks = Math.max(0, jitterTicks);
+    }
+
+    public void setReorderPackets(boolean reorder) {
+        this.reorderPackets = reorder;
+    }
+
+    /**
+     * 关闭故障注入，并按原顺序立刻投递积压的包（避免卡住传送 ack）。
+     */
+    public void clearNetworkFault() {
+        this.packetDelayTicks = 0;
+        this.packetJitterTicks = 0;
+        this.reorderPackets = false;
+        List<Delayed> pending = new ArrayList<>(this.delayedPackets);
+        this.delayedPackets.clear();
+        for (Delayed delayed : pending) {
+            this.receivedPackets++;
+            this.handlePacket(delayed.packet());
+        }
+    }
+
+    public int pendingPackets() {
+        return this.delayedPackets.size();
+    }
+
+    public int packetDelayTicks() {
+        return packetDelayTicks;
+    }
+
+    public int packetJitterTicks() {
+        return packetJitterTicks;
+    }
+
+    public boolean reorderPackets() {
+        return reorderPackets;
     }
 
     private void handlePacket(Packet<?> packet) {
