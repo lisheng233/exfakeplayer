@@ -36,7 +36,7 @@
 cd 1.21.1exfakeplayer
 
 # 构建 mod jar
-./gradlew build                     # 产物: build/libs/exfakeplayer-0.1.0.jar
+./gradlew build                     # 产物: build/libs/exfakeplayer-1.21.1-0.2.0.jar
 
 # 启动开发服务器 / 客户端
 ./gradlew runServer

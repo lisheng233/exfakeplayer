@@ -30,7 +30,7 @@ Package: `com.lisheng.exfakeplayer` · Mod ID: `exfakeplayer` · License: GPL-3.
 - `org.gradle.java.home` is intentionally not pinned in this repository — point Gradle at a JDK 17 (e.g. add `org.gradle.java.home=<path-to-jdk17>` to `gradle.properties` locally).
 
 ```bash
-./gradlew build          # -> build/libs/exfakeplayer-0.1.0.jar
+./gradlew build          # -> build/libs/exfakeplayer-1.21.1-0.2.0.jar
 ./gradlew runServer      # dev server
 ./gradlew runClient      # dev client
 ```
