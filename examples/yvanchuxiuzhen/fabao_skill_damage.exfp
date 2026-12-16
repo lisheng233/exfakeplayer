@@ -1,0 +1,53 @@
+# 法宝主动技能 + 实体观测断言回归（P0-1）
+# 覆盖：summon 带 tag 目标 / capture e:<selector> health|effect|effectamp
+#       assert entity <selector> exists|health|effect
+# 需要：fabaokuozhan（法宝）。技能伤害与效果不依赖瞄准（范围技能）。
+despawn skill_bot
+# 清理其它回归脚本可能留下的假人，避免 use 的实体射线打到同位置的玩家
+despawn lianqi_bot
+spawn skill_bot
+server gamemode creative skill_bot
+wait 20
+server fill -4 199 -4 4 199 4 minecraft:stone
+skill_bot move 0.5 200 0.5
+wait 10
+skill_bot assert alive
+skill_bot op true
+
+# 目标：带 tag 的高血量僵尸，避免被技能一击秒杀
+server kill @e[type=minecraft:zombie,tag=efp_target]
+server summon minecraft:zombie 4.5 200 0.5 {Tags:["efp_target"],NoAI:1b,Silent:1b,PersistenceRequired:1b,Attributes:[{Name:"generic.max_health",Base:5000.0}],Health:5000.0f}
+wait 10
+assert entity @e[tag=efp_target,limit=1] exists
+capture hp0 e:@e[tag=efp_target,limit=1] health
+assert var hp0 5000
+
+# 主手：蚀骨·极（skill1 蚀骨毒雾：范围伤害 + 中毒/凋零；看向天空保证右键在空气中）
+skill_bot creativeset 36 fabaokuozhan:fabao_up_poison 1
+skill_bot slot 0
+skill_bot look 0 -90
+skill_bot use
+wait 5
+
+# 目标掉血
+capture hp1 e:@e[tag=efp_target,limit=1] health
+assert var hp1 < ${hp0}
+assert entity @e[tag=efp_target,limit=1] health < 5000
+assert entity @e[tag=efp_target,limit=1] health > 0
+
+# 目标获得凋零效果（时长与等级）
+capture wither e:@e[tag=efp_target,limit=1] effect:minecraft:wither
+assert var wither > 0
+capture witheramp e:@e[tag=efp_target,limit=1] effectamp:minecraft:wither
+assert var witheramp >= 1
+assert entity @e[tag=efp_target,limit=1] effect minecraft:wither > 0
+
+# 无该效果的实体读取应返回 0 / -1（负向路径）
+capture poison e:@e[tag=efp_target,limit=1] effect:minecraft:poison
+log poison duration on zombie (undead immune)=${poison}
+
+skill_bot dump state
+
+# 清理
+server kill @e[tag=efp_target]
+say fabao skill damage done

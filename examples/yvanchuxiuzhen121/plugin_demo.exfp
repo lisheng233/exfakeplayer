@@ -1,0 +1,38 @@
+# 测试扩展 SPI 验收（P1-5）
+# 需要：examples/plugin-demo 构建出的 efp-plugin-demo jar（放入服务器 run/mods/）
+# 覆盖：插件动作 demoheal/demochat、capture 前缀 demo:、插件断言 demohealth、插件夹具 demomark
+despawn demo_bot
+spawn demo_bot
+server gamemode creative demo_bot
+wait 20
+server fill -4 199 -4 4 199 4 minecraft:stone
+demo_bot move 0.5 200 0.5
+wait 5
+demo_bot assert alive
+
+# 插件动作
+demo_bot demoheal
+demo_bot demochat hello_from_plugin
+
+# 插件 capture：demo:health / demo:name / demo:y
+capture dh demo_bot demo:health
+log demo health=${dh}
+assert var dh > 0
+capture dn demo_bot demo:name
+assert var dn demo_bot
+capture dy demo_bot demo:y
+assert var dy 200
+
+# 插件断言（全局 assert）
+assert demohealth demo_bot > 0
+assert demohealth demo_bot <= 20
+
+# 插件夹具：写位置标记到 pdc，再用内置 capture 读回
+demo_bot fixture demomark
+capture mark demo_bot pd:efp_demo_mark
+log demo mark=${mark}
+assert var mark 0,200,0
+
+# 未知插件 key 应为失败路径（只在日志中验证，不中断脚本）：demo:missing 会失败，故不执行
+
+say plugin demo done

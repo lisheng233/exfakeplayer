@@ -1,0 +1,23 @@
+# 1.21.1 runtime smoke test
+despawn smoke_bot
+spawn smoke_bot
+server gamemode creative smoke_bot
+wait 20
+smoke_bot move 0.5 100 0.5
+wait 20
+smoke_bot assert alive
+smoke_bot creativeset 36 minecraft:diamond 5
+smoke_bot assert slot 0 minecraft:diamond
+smoke_bot pdset neo_key 42
+smoke_bot pdget neo_key
+server setblock 12 100 10 minecraft:chest
+wait 5
+smoke_bot containerset 12 100 10 0 minecraft:emerald 7
+capture ce container 12 100 10 0
+assert var ce minecraft:emerald
+assert block 12 100 10 minecraft:chest
+capture hp smoke_bot health
+assert var hp 20
+smoke_bot dump state
+say 121 smoke done
+despawn smoke_bot

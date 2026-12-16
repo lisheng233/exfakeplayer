@@ -1,0 +1,27 @@
+# 1.21.1 NeoForge 元数据（对应 1.20.1 的 META-INF/mods.toml）
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "GPL-3.0-only"
+
+[[mods]]
+modId = "exfakeplayer"
+version = "1.21.1-0.2.0"
+displayName = "Ex Fake Player"
+description = '''真实假玩家测试框架：在 runServer/runClient 中生成真实 ServerPlayer，通过命令/API/脚本模拟按键、GUI 操作、方块破坏、实体交互、死亡重生，并支持状态与 capability dump、客户端三视图与 3D 模型导出。'''
+authors = ["lisheng"]
+
+# AT 文件位于 META-INF/accesstransformer.cfg，FML 自动加载，无需在此声明
+
+[[dependencies.exfakeplayer]]
+    modId = "neoforge"
+    type = "required"
+    versionRange = "[21.1.0,)"
+    ordering = "NONE"
+    side = "BOTH"
+
+[[dependencies.exfakeplayer]]
+    modId = "minecraft"
+    type = "required"
+    versionRange = "[1.21.1,1.22)"
+    ordering = "NONE"
+    side = "BOTH"

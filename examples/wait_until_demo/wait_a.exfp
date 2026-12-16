@@ -1,0 +1,5 @@
+# 等待另一个脚本延时放置方块（验证 waitUntil 真实轮询）
+log A_START tick=${tick}
+waituntil block 3 201 3 minecraft:stone timeout 200
+log A_DONE tick=${tick} rand=${rand:1:100}
+say waitA satisfied

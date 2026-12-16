@@ -1,0 +1,55 @@
+# 测试夹具/清理回归（P0-3）
+# 覆盖：fixture arena / fixture platform / fixture player
+#       cleanup entities tag:<tag> / cleanup blocks <x1 y1 z1> <x2 y2 z2>
+#       assert entity ... notexists
+# 验收：同一脚本连续运行两次结果一致，结束后不残留测试实体与方块。
+despawn fixture_bot
+spawn fixture_bot
+server gamemode creative fixture_bot
+wait 20
+fixture_bot move 0.5 200 0.5
+wait 5
+fixture_bot assert alive
+server tag fixture_bot add fx_self
+
+# 夹具：竞技场（清天气/时间、难度 normal、关闭自然生成）+ 脚下平台
+fixture_bot fixture arena 6
+fixture_bot fixture platform 3
+
+# 制造残留：测试实体 + 测试方块
+server summon minecraft:zombie 2.0 200 0.5 {Tags:["fx_trash"],NoAI:1b,Silent:1b,PersistenceRequired:1b}
+server summon minecraft:pig 3.0 200 0.5 {Tags:["fx_trash"],NoAI:1b,Silent:1b,PersistenceRequired:1b}
+server setblock 10 200 10 minecraft:gold_block
+server setblock 10 201 10 minecraft:diamond_block
+assert entity @e[tag=fx_trash,limit=5] exists
+assert block 10 200 10 minecraft:gold_block
+assert block 10 201 10 minecraft:diamond_block
+
+# 准备玩家状态：物品 / 效果 / 持久化数据
+fixture_bot creativeset 36 minecraft:diamond 3
+server effect give fixture_bot minecraft:speed 30 2
+fixture_bot pdset fx_key 123
+fixture_bot pdget fx_key
+wait 3
+
+# fixture player：清背包/效果/冷却/持久化数据，回出生点
+fixture_bot fixture player
+wait 5
+fixture_bot assert alive
+fixture_bot assert held minecraft:air
+fixture_bot assert slot 0 minecraft:air
+capture spd e:@e[tag=fx_self,limit=1] effect:minecraft:speed
+assert var spd 0
+
+# 清理实体与方块，断言无残留
+fixture_bot cleanup entities tag:fx_trash
+assert entity @e[tag=fx_trash,limit=5] notexists
+fixture_bot cleanup blocks 9 199 9 11 201 11
+assert block 10 200 10 minecraft:air
+assert block 10 201 10 minecraft:air
+assert block 10 199 10 minecraft:air
+
+# 收尾
+server tag fixture_bot remove fx_self
+despawn fixture_bot
+say fixture smoke done

@@ -1,0 +1,46 @@
+# 网络故障注入 + 重连回归（P2-8；exfakeplayer 自身服务器即可运行，无需客户端）
+despawn net_bot
+spawn net_bot
+wait 20
+server gamemode creative net_bot
+server fill -2 199 -2 2 199 2 minecraft:stone
+net_bot move 0.5 200 0.5
+wait 10
+net_bot op true
+
+# 容器准备：箱子 + 3 个钻石（清空上方，避免被其他测试残留方块挡住）
+server setblock 2 199 0 minecraft:stone
+server setblock 2 201 0 minecraft:air
+server setblock 2 200 0 minecraft:chest
+net_bot containerset 2 200 0 0 minecraft:diamond 3
+assert container 2 200 0 0 minecraft:diamond
+
+# 延迟 + 抖动 + 乱序下：传送与开箱仍同步
+net_bot net delay 2 2
+net_bot net reorder on
+net_bot move 1.5 200 0.5
+wait 10
+net_bot openblock 2 200 0
+wait 10
+net_bot assert menu Chest
+assert container 2 200 0 0 minecraft:diamond
+net_bot close
+net_bot net clear
+net_bot assert pos 1.5 200 0.5 0.6
+
+# 重连：背包（playerdata）与容器状态保持
+net_bot creativegive minecraft:emerald 5
+wait 5
+net_bot reconnect
+wait 20
+net_bot assert inv minecraft:emerald 5
+assert container 2 200 0 0 minecraft:diamond
+net_bot openblock 2 200 0
+wait 10
+net_bot assert menu Chest
+assert container 2 200 0 0 minecraft:diamond
+net_bot close
+
+server setblock 2 200 0 minecraft:air
+despawn net_bot
+say net fault done

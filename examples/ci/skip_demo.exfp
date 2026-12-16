@@ -1,0 +1,3 @@
+# require mod 演示：所需模组未加载时脚本进入 SKIPPED（CI 视为跳过，不算失败）
+require mod efp_definitely_missing_mod
+say unreachable

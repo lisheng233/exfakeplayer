@@ -1,0 +1,71 @@
+plugins {
+    id 'java'
+    id 'net.neoforged.moddev' version "${moddev_version}"
+}
+
+group = 'com.lisheng.exfakeplayer'
+version = mod_version
+base { archivesName = 'exfakeplayer' }
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+neoForge {
+    version = neoforge_version
+
+    // 允许把模拟客户端的 EmbeddedChannel 注入真实 Connection（捕获 Clientbound 数据包）
+    accessTransformers.from 'src/main/resources/META-INF/accesstransformer.cfg'
+
+    runs {
+        client {
+            // 客户端使用独立工作目录，避免与服务端共享 run/ 时日志/配置文件冲突
+            client()
+            gameDirectory = file('runClient')
+            systemProperty 'neoforge.logging.markers', 'REGISTRIES'
+            systemProperty 'neoforge.logging.console.level', 'debug'
+            // 客户端自动化：
+            //   EFP_CLIENT_TEST_PLAYER=<假玩家名>  -> 自动连接并渲染导出后退出（CI 用）
+            //   EFP_CLIENT_AUTOJOIN=1             -> 自动连接服务器但不自动渲染（用于服务端脚本远程渲染测试）
+            def clientTestPlayer = System.getenv('EFP_CLIENT_TEST_PLAYER')
+            def autoJoin = System.getenv('EFP_CLIENT_AUTOJOIN')
+            def clientTarget = System.getenv('EFP_CLIENT_TARGET') ?: '127.0.0.1:25565'
+            if (clientTestPlayer != null && !clientTestPlayer.isBlank()) {
+                systemProperty 'exfakeplayer.clienttest.player', clientTestPlayer
+                systemProperty 'exfakeplayer.clienttest.exit', 'true'
+                systemProperty 'exfakeplayer.clienttest.autoconnect', clientTarget
+            } else if (autoJoin != null && !autoJoin.isBlank()) {
+                systemProperty 'exfakeplayer.clienttest.autoconnect', clientTarget
+            }
+        }
+
+        server {
+            server()
+            gameDirectory = file('run')
+            systemProperty 'neoforge.logging.markers', 'REGISTRIES'
+            systemProperty 'neoforge.logging.console.level', 'debug'
+        }
+    }
+
+    mods {
+        "exfakeplayer" {
+            sourceSet sourceSets.main
+        }
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.compilerArgs += ['-Xmaxerrs', '100000', '-Xmaxwarns', '1000']
+}
+
+tasks.named('jar') {
+    manifest {
+        attributes([
+            'Specification-Title'     : 'exfakeplayer',
+            'Specification-Vendor'    : 'lisheng',
+            'Specification-Version'   : '1',
+            'Implementation-Title'    : project.name,
+            'Implementation-Version'  : project.version,
+            'Implementation-Vendor'   : 'lisheng'
+        ])
+    }
+}

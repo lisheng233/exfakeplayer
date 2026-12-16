@@ -1,0 +1,61 @@
+# 炼器系统观测/断言回归（P0-1 + P0-2 状态准备动作）
+# 覆盖：blockdata merge / containerset / capture block <nbtPath> / capture container <slot>
+#       assert blocknbt / assert container / waituntil container / assert entity exists
+# 需要：fabaokuozhan（炼器）、yvanchuxiuzhen（火焰方块）
+despawn lianqi_bot
+despawn p02_bot
+despawn skill_bot
+spawn lianqi_bot
+server gamemode creative lianqi_bot
+wait 20
+server fill -4 199 -4 4 199 4 minecraft:stone
+lianqi_bot move 0.5 200 0.5
+wait 10
+lianqi_bot assert alive
+lianqi_bot op true
+
+# 炼器鼎：/setblock 不触发 setPlacedBy，dingluLEVEL 与 huoyan 需要手动写入（见 fabaokuozhan 已知问题）
+server setblock 2 199 2 yvanchuxiuzhen:huoyanblock_09
+server setblock 2 200 2 fabaokuozhan:lianqi01
+# blockdata merge 等价于 /data merge block，通过玩家上下文直接准备方块实体状态
+lianqi_bot blockdata merge 2 200 2 {NeoForgeData:{huoyan:1,dingluLEVEL:9}}
+wait 5
+capture eff block 2 200 2 NeoForgeData.effective
+assert var eff 9
+
+# 直接准备容器槽位：铁锭x2(槽1) + 金锭x1(槽2)，无需手动搬物品
+lianqi_bot containerset 2 200 2 1 minecraft:iron_ingot 2
+lianqi_bot containerset 2 200 2 2 minecraft:gold_ingot 1
+assert container 2 200 2 1 minecraft:iron_ingot
+assert container 2 200 2 2 minecraft:gold_ingot
+
+# 打开鼎界面，断言界面同步了容器内容
+lianqi_bot creativeset 36 minecraft:air
+lianqi_bot creativeset 45 minecraft:air
+lianqi_bot openblock 2 200 2
+lianqi_bot assert menu Lianqi
+lianqi_bot assert menuslot 1 minecraft:iron_ingot
+lianqi_bot assert menuslot 2 minecraft:gold_ingot
+lianqi_bot button 0
+
+# 开始炼制后 craftSuccess=1、kaishi=1；约 20 tick 后产物 cailiao11 进入输出槽 6
+wait 2
+capture craftok block 2 200 2 NeoForgeData.craftSuccess
+assert var craftok 1
+assert blocknbt 2 200 2 NeoForgeData.kaishi = 1
+waituntil container 2 200 2 6 fabaokuozhan:cailiao11 timeout 100
+capture out container 2 200 2 6
+assert var out fabaokuozhan:cailiao11
+assert container 2 200 2 6 fabaokuozhan:cailiao11
+assert blocknbt 2 200 2 NeoForgeData.kaishi = 0
+
+# containerset 清空输出槽
+lianqi_bot containerset 2 200 2 6 minecraft:air
+assert container 2 200 2 6 empty
+lianqi_bot close
+lianqi_bot assert menu Inventory
+
+# 清理目标方块与残留实体
+server setblock 2 200 2 minecraft:air
+server setblock 2 199 2 minecraft:stone
+say lianqi assert done

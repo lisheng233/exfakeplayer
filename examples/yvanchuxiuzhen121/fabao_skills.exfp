@@ -1,0 +1,228 @@
+# 主动法宝技能回归（P1-6）：11 件法宝的 skill1 伤害/范围断言 + skill2 抽测
+# 需要：fabaokuozhan
+#
+# 布局：假人在 (0.5,200,0.5)，近处目标 (3.5,200,0.5)（技能范围内），
+#       远处目标 (20,200,0.5)（范围外，悬空）。每次施法后把近处目标传送回原位（抵消击退）。
+# 失败定位：每件法宝的断言变量带专属前缀（frost_/thunder_/...），JSON cases 可直接对应。
+require mod fabaokuozhan
+despawn skills_bot
+despawn upg_bot
+despawn p02_bot
+despawn skill_bot
+despawn lianqi_bot
+spawn skills_bot
+server gamemode creative skills_bot
+wait 20
+server fill -4 199 -4 6 199 6 minecraft:stone
+skills_bot move 0.5 200 0.5
+wait 10
+skills_bot op true
+server tag skills_bot add skills_self
+# 固定环境：清除雷暴（闪电会点燃目标并干扰血量断言）
+server weather clear
+server gamerule doWeatherCycle false
+server gamerule doMobSpawning false
+
+server kill @e[tag=skills_near]
+server kill @e[tag=skills_far]
+server summon minecraft:zombie 3.5 200 0.5 {Tags:["skills_near"],NoAI:1b,Silent:1b,PersistenceRequired:1b,ArmorItems:[{},{},{},{id:"minecraft:leather_helmet",count:1}],attributes:[{id:"minecraft:generic.max_health",base:60000}],Health:60000.0f}
+server summon minecraft:zombie 20.0 200 0.5 {Tags:["skills_far"],NoAI:1b,Silent:1b,PersistenceRequired:1b,NoGravity:1b,ArmorItems:[{},{},{},{id:"minecraft:leather_helmet",count:1}],attributes:[{id:"minecraft:generic.max_health",base:60000}],Health:60000.0f}
+wait 10
+assert entity @e[tag=skills_near,limit=1] exists
+assert entity @e[tag=skills_far,limit=1] exists
+capture far0 e:@e[tag=skills_far,limit=1] health
+assert var far0 60000
+
+# ===== 1. 霜月刀 skill1（前方扇形）=====
+skills_bot creativeset 36 fabaokuozhan:fabao_frost_moon 1
+skills_bot slot 0
+wait 2
+skills_bot lookat 3.5 201 0.5
+capture frost_b e:@e[tag=skills_near,limit=1] health
+skills_bot useair
+wait 3
+capture frost_a e:@e[tag=skills_near,limit=1] health
+assert var frost_a < ${frost_b}
+capture frost_far e:@e[tag=skills_far,limit=1] health
+assert var frost_far 60000
+server tp @e[tag=skills_near,limit=1] 3.5 200 0.5
+wait 20
+
+# ===== 2. 雷罚戟 skill1（视线落雷；瞄准脚部让方块射线落在目标附近）=====
+skills_bot creativeset 36 fabaokuozhan:fabao_thunder_halberd 1
+skills_bot slot 0
+wait 2
+skills_bot lookat 3.5 200.1 0.5
+capture thunder_b e:@e[tag=skills_near,limit=1] health
+skills_bot useair
+wait 3
+capture thunder_a e:@e[tag=skills_near,limit=1] health
+assert var thunder_a < ${thunder_b}
+capture thunder_far e:@e[tag=skills_far,limit=1] health
+assert var thunder_far 60000
+server tp @e[tag=skills_near,limit=1] 3.5 200 0.5
+wait 20
+
+# ===== 3. 星陨剑 skill1（目标点星陨；瞄准脚部让方块射线落在目标附近）=====
+skills_bot creativeset 36 fabaokuozhan:fabao_starfall_sword 1
+skills_bot slot 0
+wait 2
+skills_bot lookat 3.5 200.1 0.5
+capture starfall_b e:@e[tag=skills_near,limit=1] health
+skills_bot useair
+wait 3
+capture starfall_a e:@e[tag=skills_near,limit=1] health
+assert var starfall_a < ${starfall_b}
+capture starfall_far e:@e[tag=skills_far,limit=1] health
+assert var starfall_far 60000
+server tp @e[tag=skills_near,limit=1] 3.5 200 0.5
+wait 20
+
+# ===== 4. 太虚枪 skill1（直线穿透）=====
+skills_bot creativeset 36 fabaokuozhan:fabao_void_spear 1
+skills_bot slot 0
+wait 2
+skills_bot lookat 3.5 201 0.5
+capture voidspear_b e:@e[tag=skills_near,limit=1] health
+skills_bot useair
+wait 3
+capture voidspear_a e:@e[tag=skills_near,limit=1] health
+assert var voidspear_a < ${voidspear_b}
+capture voidspear_far e:@e[tag=skills_far,limit=1] health
+assert var voidspear_far 60000
+server tp @e[tag=skills_near,limit=1] 3.5 200 0.5
+wait 20
+
+# ===== 5. 风晶短刃 skill1（直线风刃）=====
+skills_bot creativeset 36 fabaokuozhan:fabao_wind_fang 1
+skills_bot slot 0
+wait 2
+skills_bot lookat 3.5 201 0.5
+capture windfang_b e:@e[tag=skills_near,limit=1] health
+skills_bot useair
+wait 3
+capture windfang_a e:@e[tag=skills_near,limit=1] health
+assert var windfang_a < ${windfang_b}
+capture windfang_far e:@e[tag=skills_far,limit=1] health
+assert var windfang_far 60000
+server tp @e[tag=skills_near,limit=1] 3.5 200 0.5
+wait 20
+
+# ===== 6. 血月弯刀 skill1（自身范围）=====
+skills_bot creativeset 36 fabaokuozhan:fabao_blood_moon 1
+skills_bot slot 0
+wait 2
+capture bloodmoon_b e:@e[tag=skills_near,limit=1] health
+skills_bot useair
+wait 3
+capture bloodmoon_a e:@e[tag=skills_near,limit=1] health
+assert var bloodmoon_a < ${bloodmoon_b}
+capture bloodmoon_far e:@e[tag=skills_far,limit=1] health
+assert var bloodmoon_far 60000
+server tp @e[tag=skills_near,limit=1] 3.5 200 0.5
+wait 20
+
+# ===== 7. 混沌战斧 skill1（大范围+击退）=====
+skills_bot creativeset 36 fabaokuozhan:fabao_chaos_axe 1
+skills_bot slot 0
+wait 2
+capture chaosaxe_b e:@e[tag=skills_near,limit=1] health
+skills_bot useair
+wait 3
+capture chaosaxe_a e:@e[tag=skills_near,limit=1] health
+assert var chaosaxe_a < ${chaosaxe_b}
+capture chaosaxe_far e:@e[tag=skills_far,limit=1] health
+assert var chaosaxe_far 60000
+server tp @e[tag=skills_near,limit=1] 3.5 200 0.5
+wait 20
+
+# ===== 8. 霜月·极 skill1 =====
+skills_bot creativeset 36 fabaokuozhan:fabao_up_frost 1
+skills_bot slot 0
+wait 2
+capture upfrost_b e:@e[tag=skills_near,limit=1] health
+skills_bot useair
+wait 3
+capture upfrost_a e:@e[tag=skills_near,limit=1] health
+assert var upfrost_a < ${upfrost_b}
+capture upfrost_far e:@e[tag=skills_far,limit=1] health
+assert var upfrost_far 60000
+server tp @e[tag=skills_near,limit=1] 3.5 200 0.5
+wait 20
+
+# ===== 9. 血煞·极 skill1 =====
+skills_bot creativeset 36 fabaokuozhan:fabao_up_blood 1
+skills_bot slot 0
+wait 2
+capture upblood_b e:@e[tag=skills_near,limit=1] health
+skills_bot useair
+wait 3
+capture upblood_a e:@e[tag=skills_near,limit=1] health
+assert var upblood_a < ${upblood_b}
+capture upblood_far e:@e[tag=skills_far,limit=1] health
+assert var upblood_far 60000
+server tp @e[tag=skills_near,limit=1] 3.5 200 0.5
+wait 20
+
+# ===== 10. 星陨·极 skill1 =====
+skills_bot creativeset 36 fabaokuozhan:fabao_up_star 1
+skills_bot slot 0
+wait 2
+capture upstar_b e:@e[tag=skills_near,limit=1] health
+skills_bot useair
+wait 3
+capture upstar_a e:@e[tag=skills_near,limit=1] health
+assert var upstar_a < ${upstar_b}
+capture upstar_far e:@e[tag=skills_far,limit=1] health
+assert var upstar_far 60000
+server tp @e[tag=skills_near,limit=1] 3.5 200 0.5
+wait 20
+
+# ===== 11. 蚀骨·极 skill1（毒/凋零，放在最后避免持续伤害干扰无敌帧）=====
+skills_bot creativeset 36 fabaokuozhan:fabao_up_poison 1
+skills_bot slot 0
+wait 2
+capture uppoison_b e:@e[tag=skills_near,limit=1] health
+skills_bot useair
+wait 3
+capture uppoison_a e:@e[tag=skills_near,limit=1] health
+assert var uppoison_a < ${uppoison_b}
+capture uppoison_far e:@e[tag=skills_far,limit=1] health
+assert var uppoison_far 60000
+server tp @e[tag=skills_near,limit=1] 3.5 200 0.5
+wait 20
+
+# ===== skill2 抽测：霜月·极（霜华：抗性/吸收）=====
+skills_bot creativeset 36 fabaokuozhan:fabao_up_frost 1
+skills_bot slot 0
+wait 2
+skills_bot cooldown clear all
+skills_bot sneak on
+skills_bot useair
+wait 2
+capture upfrost_resist e:@e[tag=skills_self,limit=1] effect:minecraft:resistance
+assert var upfrost_resist > 0
+skills_bot sneak off
+
+# ===== skill2 抽测：风晶短刃（疾风：速度/跳跃）=====
+skills_bot creativeset 36 fabaokuozhan:fabao_wind_fang 1
+skills_bot slot 0
+wait 2
+skills_bot cooldown clear all
+skills_bot sneak on
+skills_bot useair
+wait 2
+capture windfang_jump e:@e[tag=skills_self,limit=1] effect:minecraft:jump_boost
+assert var windfang_jump > 0
+skills_bot sneak off
+
+# ===== 收尾断言与清理 =====
+capture near_end e:@e[tag=skills_near,limit=1] health
+assert var near_end > 0
+capture far_end e:@e[tag=skills_far,limit=1] health
+assert var far_end 60000
+server kill @e[tag=skills_near]
+server kill @e[tag=skills_far]
+server tag skills_bot remove skills_self
+despawn skills_bot
+say fabao skills done

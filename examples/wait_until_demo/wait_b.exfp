@@ -1,0 +1,5 @@
+# 延时 60 tick 后放置方块，触发脚本 A 的 waitUntil
+log B_START tick=${tick}
+wait 60
+server setblock 3 201 3 minecraft:stone
+log B_PLACED tick=${tick}

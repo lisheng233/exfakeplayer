@@ -1,0 +1,100 @@
+# 星陨·极 / 血煞·极 技能测试（P0-2 验收）
+# 覆盖：useair（无射线右键）/ sneak on|off / cooldown clear / pdset+pdget / 连续技能释放
+# 需要：fabaokuozhan（法宝）。目标僵尸血量 9000，避免被技能秒杀。
+despawn p02_bot
+# 清理其它回归脚本可能留下的假人，保证 useair 与实体选择器环境干净
+despawn skill_bot
+despawn lianqi_bot
+spawn p02_bot
+server gamemode creative p02_bot
+wait 20
+server fill -4 199 -4 4 199 4 minecraft:stone
+p02_bot move 0.5 200 0.5
+wait 10
+p02_bot op true
+server tag p02_bot add p02self
+
+# pdset 自动类型：int / double / string / bool；pdget 回读，capture pd: 断言
+p02_bot pdset test_int 42
+p02_bot pdset test_double 3.5
+p02_bot pdset test_str hello_world
+p02_bot pdset test_bool true
+p02_bot pdget test_int
+p02_bot pdget test_double
+p02_bot pdget test_str
+p02_bot pdget test_bool
+capture ti p02_bot pd:test_int
+assert var ti 42
+capture td p02_bot pd:test_double
+assert var td 3.5
+capture ts p02_bot pd:test_str
+assert var ts hello_world
+capture tb p02_bot pd:test_bool
+assert var tb 1
+
+# 目标：高血量僵尸，站在旁边 1.5 格（useair 仍然不会打到它）
+server kill @e[type=minecraft:zombie,tag=p02_target]
+server summon minecraft:zombie 2.0 200 0.5 {Tags:["p02_target"],NoAI:1b,Silent:1b,PersistenceRequired:1b,ArmorItems:[{},{},{},{id:"minecraft:leather_helmet",Count:1b}],Attributes:[{Name:"generic.max_health",Base:9000.0}],Health:9000.0f}
+wait 10
+assert entity @e[tag=p02_target,limit=1] exists
+capture hp0 e:@e[tag=p02_target,limit=1] health
+
+# ===== 星陨·极 skill1：useair 不做射线，保证在空气中右键 =====
+p02_bot creativeset 36 fabaokuozhan:fabao_up_star 1
+p02_bot slot 0
+p02_bot useair
+wait 3
+capture hp1 e:@e[tag=p02_target,limit=1] health
+assert var hp1 < ${hp0}
+assert entity @e[tag=p02_target,limit=1] health < ${hp0}
+
+# 冷却期内再次 useair 不应生效（等待无敌帧结束，确保只看冷却门控）
+wait 20
+p02_bot useair
+wait 3
+capture hp2 e:@e[tag=p02_target,limit=1] health
+assert var hp2 = ${hp1}
+
+# cooldown clear 后可立即再次释放（再等无敌帧结束，伤害完整生效）
+p02_bot cooldown clear all
+wait 20
+p02_bot useair
+wait 3
+capture hp3 e:@e[tag=p02_target,limit=1] health
+assert var hp3 < ${hp2}
+
+# ===== 星陨·极 skill2（星海）：sneak on + useair → 吸收/抗性/速度 =====
+p02_bot cooldown clear fabaokuozhan:fabao_up_star
+p02_bot sneak on
+p02_bot useair
+wait 2
+capture absorb e:@e[tag=p02self,limit=1] effect:minecraft:absorption
+assert var absorb > 0
+p02_bot sneak off
+
+# ===== 血煞·极 skill1：范围吸血伤害 =====
+p02_bot cooldown clear all
+wait 20
+p02_bot creativeset 36 fabaokuozhan:fabao_up_blood 1
+p02_bot slot 0
+p02_bot useair
+wait 3
+capture hp4 e:@e[tag=p02_target,limit=1] health
+assert var hp4 < ${hp3}
+
+# ===== 血煞·极 skill2（血遁）：sneak on + useair → 速度提升 =====
+p02_bot cooldown clear fabaokuozhan:fabao_up_blood
+p02_bot sneak on
+p02_bot useair
+wait 2
+capture speed e:@e[tag=p02self,limit=1] effect:minecraft:speed
+assert var speed > 0
+capture speedamp e:@e[tag=p02self,limit=1] effectamp:minecraft:speed
+assert var speedamp >= 10
+p02_bot sneak off
+
+p02_bot dump state
+
+# 清理
+server kill @e[tag=p02_target]
+say fabao p02 skill done

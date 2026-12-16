@@ -1,0 +1,5 @@
+# CI 结构化结果：通过的最小用例（run_suite 期望退出码 0）
+set n 10
+assert var n 10
+assert var n > 5
+say ci pass demo done

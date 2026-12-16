@@ -1,0 +1,139 @@
+# 法宝晋级回归（P1-6）：9 级鼎炉 + 星陨·极 / 血煞·极 + 前置校验失败分支
+# 需要：fabaokuozhan、yvanchuxiuzhen
+#
+# 说明：
+# - 炼器成功率公式里玩家 lianqi 参与计算（ProcedureLianqipipei）。这里用 pdset 把 lianqi 设为 100，
+#   使 chance = 1.0，从而“晋级成功”用例确定通过。
+# - 随机失败分支（产出火药）需要可控随机（P2-8），本脚本覆盖的是确定性的“鼎炉等级不足”失败分支。
+require mod fabaokuozhan
+despawn upg_bot
+despawn skills_bot
+despawn lianqi_bot
+spawn upg_bot
+server gamemode creative upg_bot
+wait 20
+server fill -4 199 -4 4 199 4 minecraft:stone
+upg_bot move 0.5 200 0.5
+wait 10
+upg_bot op true
+
+# ===== 9 级鼎炉 + 9 级火焰 =====
+server setblock 2 199 2 yvanchuxiuzhen:huoyanblock_09
+server setblock 2 200 2 fabaokuozhan:lianqi09
+# /setblock 不触发 setPlacedBy，需要手动写 dingluLEVEL；huoyan 同理
+upg_bot blockdata merge 2 200 2 {NeoForgeData:{huoyan:1,dingluLEVEL:9}}
+wait 5
+assert blocknbt 2 200 2 NeoForgeData.dingluLEVEL = 9
+assert blocknbt 2 200 2 NeoForgeData.effective = 9
+
+# 炼器等级（玩家持久化 lianqi）：100 = 100% 成功率
+upg_bot pdset lianqi 100
+capture lianqi upg_bot pd:lianqi
+assert var lianqi 100
+
+upg_bot creativeset 36 minecraft:air
+upg_bot creativeset 45 minecraft:air
+upg_bot openblock 2 200 2
+upg_bot assert menu Lianqi
+
+# ===== 星陨·极（resultType 35，minLevel 9，图纸 tuzhi=33）=====
+upg_bot containerset 2 200 2 0 minecraft:paper 1 {yaodan5:9}
+upg_bot containerset 2 200 2 1 fabaokuozhan:fabao19 1
+upg_bot containerset 2 200 2 2 fabaokuozhan:xingchen_jin 4
+upg_bot containerset 2 200 2 3 fabaokuozhan:yuehua_jin 4
+upg_bot containerset 2 200 2 4 fabaokuozhan:cailiao26 4
+upg_bot containerset 2 200 2 5 minecraft:paper 1 {tuzhi:33}
+wait 2
+upg_bot openblock 2 200 2
+upg_bot assert menu Lianqi
+upg_bot button 0
+wait 2
+assert blocknbt 2 200 2 NeoForgeData.kaishi = 1
+assert blocknbt 2 200 2 NeoForgeData.craftSuccess = 1
+assert blocknbt 2 200 2 NeoForgeData.leixing = 35
+waituntil container 2 200 2 6 fabaokuozhan:fabao_up_star timeout 200
+assert container 2 200 2 6 fabaokuozhan:fabao_up_star
+capture up_star container 2 200 2 6
+assert var up_star fabaokuozhan:fabao_up_star
+
+# ===== 血煞·极（resultType 34，minLevel 9，图纸 tuzhi=32）=====
+upg_bot containerset 2 200 2 6 minecraft:air
+upg_bot containerset 2 200 2 0 minecraft:paper 1 {yaodan5:9}
+upg_bot containerset 2 200 2 1 fabaokuozhan:fabao17 1
+upg_bot containerset 2 200 2 2 fabaokuozhan:longxue_jin 4
+upg_bot containerset 2 200 2 3 fabaokuozhan:moyuan_jin 4
+upg_bot containerset 2 200 2 4 fabaokuozhan:cailiao26 4
+upg_bot containerset 2 200 2 5 minecraft:paper 1 {tuzhi:32}
+wait 2
+upg_bot openblock 2 200 2
+upg_bot assert menu Lianqi
+upg_bot button 0
+wait 2
+assert blocknbt 2 200 2 NeoForgeData.craftSuccess = 1
+assert blocknbt 2 200 2 NeoForgeData.leixing = 34
+waituntil container 2 200 2 6 fabaokuozhan:fabao_up_blood timeout 200
+assert container 2 200 2 6 fabaokuozhan:fabao_up_blood
+
+# ===== 失败分支（确定性）：鼎降为 8 级，minLevel=9 的配方应被拒绝 =====
+upg_bot containerset 2 200 2 6 minecraft:air
+upg_bot containerset 2 200 2 0 minecraft:paper 1 {yaodan5:9}
+upg_bot containerset 2 200 2 1 fabaokuozhan:fabao19 1
+upg_bot containerset 2 200 2 2 fabaokuozhan:xingchen_jin 4
+upg_bot containerset 2 200 2 3 fabaokuozhan:yuehua_jin 4
+upg_bot containerset 2 200 2 4 fabaokuozhan:cailiao26 4
+upg_bot containerset 2 200 2 5 minecraft:paper 1 {tuzhi:33}
+upg_bot blockdata merge 2 200 2 {NeoForgeData:{dingluLEVEL:8}}
+wait 3
+assert blocknbt 2 200 2 NeoForgeData.effective = 8
+upg_bot openblock 2 200 2
+upg_bot assert menu Lianqi
+upg_bot button 0
+wait 2
+assert blocknbt 2 200 2 NeoForgeData.kaishi = 0
+assert container 2 200 2 1 fabaokuozhan:fabao19
+
+# ===== 随机失败分支（确定性）：lianqi=0（成功率 20%），强制下一次随机数 0.9 → 失败（产出火药）=====
+upg_bot pdset lianqi 0
+upg_bot blockdata merge 2 200 2 {NeoForgeData:{dingluLEVEL:9}}
+wait 3
+assert blocknbt 2 200 2 NeoForgeData.effective = 9
+# 校验分支留下的星陨配方材料仍在槽位里，直接使用
+upg_bot containerset 2 200 2 6 minecraft:air
+wait 2
+upg_bot random next 0.9
+upg_bot openblock 2 200 2
+upg_bot assert menu Lianqi
+upg_bot button 0
+wait 2
+assert blocknbt 2 200 2 NeoForgeData.craftSuccess = 0
+assert blocknbt 2 200 2 NeoForgeData.leixing = -1
+waituntil container 2 200 2 6 minecraft:gunpowder timeout 200
+assert container 2 200 2 6 minecraft:gunpowder
+
+# ===== 随机成功分支（确定性）：强制 0.01 → 成功（lianqi=0 时成功率仅 20%）=====
+upg_bot containerset 2 200 2 6 minecraft:air
+upg_bot containerset 2 200 2 0 minecraft:paper 1 {yaodan5:9}
+upg_bot containerset 2 200 2 1 fabaokuozhan:fabao19 1
+upg_bot containerset 2 200 2 2 fabaokuozhan:xingchen_jin 4
+upg_bot containerset 2 200 2 3 fabaokuozhan:yuehua_jin 4
+upg_bot containerset 2 200 2 4 fabaokuozhan:cailiao26 4
+upg_bot containerset 2 200 2 5 minecraft:paper 1 {tuzhi:33}
+wait 2
+upg_bot random next 0.01
+upg_bot openblock 2 200 2
+upg_bot assert menu Lianqi
+upg_bot button 0
+wait 2
+assert blocknbt 2 200 2 NeoForgeData.craftSuccess = 1
+assert blocknbt 2 200 2 NeoForgeData.leixing = 35
+waituntil container 2 200 2 6 fabaokuozhan:fabao_up_star timeout 300
+assert container 2 200 2 6 fabaokuozhan:fabao_up_star
+
+# 恢复 9 级鼎并收尾
+upg_bot blockdata merge 2 200 2 {NeoForgeData:{dingluLEVEL:9}}
+upg_bot close
+upg_bot assert menu Inventory
+server setblock 2 200 2 minecraft:air
+server setblock 2 199 2 minecraft:stone
+despawn upg_bot
+say fabao upgrade done

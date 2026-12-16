@@ -1,0 +1,7 @@
+build/
+run/
+runClient/
+.gradle/
+*.log
+.idea/
+bin/
