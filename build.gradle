@@ -79,3 +79,47 @@ jar {
         ])
     }
 }
+
+// ---------------------------------------------------------------
+// 两个 jar：生产版 + dev 版
+// ---------------------------------------------------------------
+// `jar` / `reobfJar` 产出的那个是**生产版**（类是 SRG 名，正式服直接用）。
+// 但同样的字节码在 ForgeGradle 的 dev 运行目录里跑不了：dev 环境的 Minecraft 是
+// official（Mojang）映射，而生产 jar 里的 mixin/反射目标是 SRG 名——
+// 实测把它丢进另一个项目的 run/mods 会直接
+//   MixinApplyError: @Shadow method m_7160_ was not located
+// 崩掉。反过来，dev 编译产物（build/classes）也不能直接放进正式服。
+//
+// 所以两个都要有：
+//   build/libs/exfakeplayer-<ver>.jar        生产版（reobf 后，放进正式服 mods/）
+//   build/libs/exfakeplayer-<ver>-dev.jar    dev 版（official 名，放进 dev 运行目录 /
+//                                            别的 ForgeGradle 项目的 run/mods）
+// 两个都由 `gradlew build` 一起产出。
+tasks.register('devJar', Jar) {
+    group = 'build'
+    description = '未重混淆的 dev 版 jar（official 映射；用于 ForgeGradle 运行目录联调）'
+    archiveClassifier = 'dev'
+    // 直接取编译产物，绕开 reobfJar：reobf 只作用于 `jar` 任务
+    from sourceSets.main.output
+    manifest {
+        attributes([
+            "Specification-Title"   : "exfakeplayer",
+            "Specification-Vendor"  : "lisheng",
+            "Specification-Version" : "1",
+            "Implementation-Title"  : project.name,
+            "Implementation-Version": project.version,
+            "Implementation-Vendor" : "lisheng",
+            // 显式标记，避免有人拿 dev 包装进正式服后一脸问号
+            "ExFakePlayer-Jar-Kind" : "dev-official-mappings"
+        ])
+    }
+}
+
+tasks.named('assemble') {
+    dependsOn 'devJar'
+}
+
+// 让 build 一定带上 devJar（assemble 已依赖，这里再兜一层，防止有人只跑 build）
+tasks.named('build') {
+    dependsOn 'devJar'
+}

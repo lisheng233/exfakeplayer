@@ -292,6 +292,7 @@ public final class DumpService {
         JsonObject json = new JsonObject();
         var client = this.controller.client();
         json.addProperty("receivedPackets", client.receivedPackets());
+        json.add("packetTypes", GSON.toJsonTree(client.packetTypeCounts()));
         json.addProperty("ackedTeleports", client.ackedTeleports());
         json.addProperty("selectedSlot", client.selectedSlot());
         json.addProperty("disconnected", client.isDisconnected());

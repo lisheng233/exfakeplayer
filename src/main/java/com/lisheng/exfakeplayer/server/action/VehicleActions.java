@@ -31,7 +31,11 @@ import java.util.List;
  */
 public final class VehicleActions {
 
-    private static final Field LAST_VEHICLE = findField("lastVehicle");
+    // 正式服里 ServerGamePacketListenerImpl 的字段是混淆名，按名字反射会拿到 null。
+    // lastVehicle 的类型（Entity）在这个类里是唯一的，所以按类型兜底；
+    // 下面那三个坐标没有类型可区分，正式服会是 null → trackingBroken，划船退化为「不追踪位置」，
+    // 不影响假人本身可用（这是刻意的降级，不是静默失败：trackingBroken 会被打印）。
+    private static final Field LAST_VEHICLE = findFieldByNameOrType("lastVehicle", net.minecraft.world.entity.Entity.class);
     private static final Field FIRST_X = findField("vehicleFirstGoodX");
     private static final Field FIRST_Y = findField("vehicleFirstGoodY");
     private static final Field FIRST_Z = findField("vehicleFirstGoodZ");
@@ -51,6 +55,31 @@ public final class VehicleActions {
 
     private ServerPlayer player() {
         return this.controller.player();
+    }
+
+    private static Field findFieldByNameOrType(String name, Class<?> type) {
+        Field byName = findField(name);
+        if (byName != null) {
+            return byName;
+        }
+        try {
+            Class<?> owner = Class.forName("net.minecraft.server.network.ServerGamePacketListenerImpl");
+            Field found = null;
+            for (Class<?> c = owner; c != null; c = c.getSuperclass()) {
+                for (Field f : c.getDeclaredFields()) {
+                    if (!type.isAssignableFrom(f.getType())) continue;
+                    if (found != null) return null;
+                    found = f;
+                }
+                if (found != null) break;
+            }
+            if (found != null) {
+                try { found.setAccessible(true); } catch (Throwable ignored) { }
+            }
+            return found;
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     private static Field findField(String name) {

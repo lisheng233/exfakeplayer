@@ -14,10 +14,54 @@ import java.util.List;
  */
 public final class ServerDiagnostics {
 
-    private static final Field ENTITY_TICK_LIST_FIELD = findField(ServerLevel.class, "entityTickList");
+    private static final Field ENTITY_TICK_LIST_FIELD = findFieldAny(
+            ServerLevel.class, "entityTickList", EntityTickList.class);
+
+    /**
+     * 按**字段类型**找唯一字段：正式服里 MC 类被混淆，按名字反射会 NoSuchFieldException，
+     * 但类型是确定的。用于「该类型在类里只有一个字段」的情形（entityTickList / craftSlots /
+     * resultSlots / destroyPos / lastVehicle）。
+     *
+     * <p>找不到或有多个候选时返回 null，调用方已按「null → 输出 ?」降级，不会抛。
+     */
+    private static Field findFieldByType(Class<?> owner, Class<?> type) {
+        if (owner == null || type == null) {
+            return null;
+        }
+        Field found = null;
+        for (Class<?> c = owner; c != null; c = c.getSuperclass()) {
+            for (Field f : c.getDeclaredFields()) {
+                if (!type.isAssignableFrom(f.getType())) {
+                    continue;
+                }
+                if (found != null) {
+                    return null;              // 有歧义，宁可返回 null 也不猜
+                }
+                found = f;
+            }
+            if (found != null) {
+                break;
+            }
+        }
+        if (found != null) {
+            try {
+                found.setAccessible(true);
+            } catch (Throwable ignored) {
+                // 正式服里已由 AT 开放，setAccessible 可能被模块系统拒绝，不影响 get
+            }
+        }
+        return found;
+    }
+
+    private static Field findFieldAny(Class<?> owner, String name, Class<?> type) {
+        Field byName = findField(owner, name);
+        return byName != null ? byName : findFieldByType(owner, type);
+    }
     private static final Field GAME_TICKS_FIELD = findGameTicksField();
     private static final Field DESTROYING_FIELD = findGameModeField("isDestroyingBlock");
-    private static final Field DESTROY_POS_FIELD = findGameModeField("destroyPos");
+    private static final Field DESTROY_POS_FIELD = findFieldAny(
+            net.minecraft.server.level.ServerPlayerGameMode.class, "destroyPos",
+            net.minecraft.core.BlockPos.class);
 
     private ServerDiagnostics() {
     }
@@ -68,8 +112,12 @@ public final class ServerDiagnostics {
             return lines;
         }
         try {
-            Field craftSlotsField = net.minecraft.world.inventory.CraftingMenu.class.getDeclaredField("craftSlots");
-            craftSlotsField.setAccessible(true);
+            Field craftSlotsField = findFieldAny(net.minecraft.world.inventory.CraftingMenu.class,
+                    "craftSlots", net.minecraft.world.inventory.CraftingContainer.class);
+            if (craftSlotsField == null) {
+                lines.add("craftSlots 字段定位失败（正式服混淆且类型兜底也未命中）");
+                return lines;
+            }
             net.minecraft.world.inventory.CraftingContainer craft =
                     (net.minecraft.world.inventory.CraftingContainer) craftSlotsField.get(menu);
             for (int i = 0; i < craft.getContainerSize(); i++) {
@@ -81,8 +129,12 @@ public final class ServerDiagnostics {
                     player.server.getRecipeManager().getRecipeFor(
                             net.minecraft.world.item.crafting.RecipeType.CRAFTING, craft, player.serverLevel());
             lines.add("recipeMatch=" + recipe.map(r -> r.getId().toString()).orElse("<none>"));
-            Field resultSlotsField = net.minecraft.world.inventory.CraftingMenu.class.getDeclaredField("resultSlots");
-            resultSlotsField.setAccessible(true);
+            Field resultSlotsField = findFieldAny(net.minecraft.world.inventory.CraftingMenu.class,
+                    "resultSlots", net.minecraft.world.inventory.ResultContainer.class);
+            if (resultSlotsField == null) {
+                lines.add("resultSlots 字段定位失败");
+                return lines;
+            }
             net.minecraft.world.inventory.ResultContainer result =
                     (net.minecraft.world.inventory.ResultContainer) resultSlotsField.get(menu);
             lines.add("resultSlot=" + result.getItem(0));
