@@ -1,0 +1,76 @@
+# 女仆坐姿不工作 + 工作提示距离抑制验收（2026-12-14）
+require mod yvanchutouhou
+require mod touhou_little_maid
+
+server kill @e[type=touhou_little_maid:maid]
+despawn sit_bot
+spawn sit_bot
+server gamemode creative sit_bot
+wait 20
+server fill -2 199 -2 10 199 10 minecraft:stone
+sit_bot move 0.5 200 0.5
+wait 10
+sit_bot fixture playerdata
+wait 10
+sit_bot op true
+sit_bot assert alive
+
+# 用 tlm 调试命令生成一只“坐着”的女仆（属于 sit_bot）
+sit_bot cmd tlm debug enable true
+sit_bot cmd tlm debug spawn_maid "" 1
+wait 10
+sit_bot cmd yvanchutouhou maid @e[type=touhou_little_maid:maid,limit=1,sort=nearest] task yvanchutouhou:alchemy
+wait 5
+
+# 丹炉放在 6 格之外（先清空，避免旧方块 NBT 残留）
+server setblock 6 199 0 minecraft:air
+server setblock 6 200 0 minecraft:air
+server setblock 6 201 0 minecraft:air
+server setblock 6 199 0 yvanchuxiuzhen:huoyanblock_09
+server setblock 6 200 0 yvanchuliandan:liandan_0901
+server setblock 6 201 0 yvanchuliandan:liandan_0902
+wait 10
+# 给材料：站起来后应能直接开炼
+sit_bot cmd yvanchutouhou debug kit @e[type=touhou_little_maid:maid,limit=1,sort=nearest]
+wait 5
+
+# ---- 坐着阶段：不移动、不开炉 ----
+capture sx0 e:@e[type=touhou_little_maid:maid,limit=1,sort=nearest] x
+capture sz0 e:@e[type=touhou_little_maid:maid,limit=1,sort=nearest] z
+wait 100
+capture sx1 e:@e[type=touhou_little_maid:maid,limit=1,sort=nearest] x
+capture sz1 e:@e[type=touhou_little_maid:maid,limit=1,sort=nearest] z
+assert var sx1 ${sx0}
+assert var sz1 ${sz0}
+assert container 6 200 0 7 empty
+
+# ---- 潜行右键让女仆站起来，随后应走路并开炉 ----
+capture stx0 e:@e[type=touhou_little_maid:maid,limit=1,sort=nearest] x
+capture stz0 e:@e[type=touhou_little_maid:maid,limit=1,sort=nearest] z
+sit_bot sneak on
+wait 3
+sit_bot interact touhou_little_maid:maid
+wait 3
+sit_bot sneak off
+wait 240
+capture stx1 e:@e[type=touhou_little_maid:maid,limit=1,sort=nearest] x
+capture stz1 e:@e[type=touhou_little_maid:maid,limit=1,sort=nearest] z
+calc sdx ${stx1} - ${stx0}
+calc sdz ${stz1} - ${stz0}
+calc sdist ${sdx} + ${sdz}
+assert var sdist > 0.5
+sit_bot assert chat started alchemy
+
+# ---- 附近应能看到收丹提示 ----
+wait 140
+sit_bot assert chat collected the pill
+
+# ---- 拉远主人：新的状态提示不应再进动作栏 ----
+sit_bot move 40.5 200 40.5
+wait 5
+# 往丹炉里塞杂物 → BLOCKED 状态（与之前的状态不同，会尝试提示）
+sit_bot containerset 6 200 0 2 minecraft:stone 1
+wait 120
+# dump 供离线核对 client history 中是否出现 BLOCKED 提示
+sit_bot dump full
+say sitting feedback review done

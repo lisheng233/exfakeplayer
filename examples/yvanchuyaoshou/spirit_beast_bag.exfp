@@ -1,0 +1,63 @@
+# 灵兽袋冒烟测试：绑定、单收、群收、容量、右键开界面（需要 yvanchuyaoshou + 本体）
+say === spirit beast bag test start ===
+despawn enc_bag
+spawn enc_bag
+enc_bag fixture playerdata
+wait 10
+enc_bag op true
+server gamemode creative enc_bag
+enc_bag move 2000.5 100 2000.5
+wait 5
+server fill 1997 99 1997 2003 99 2003 minecraft:stone
+server difficulty normal
+server gamerule doMobSpawning false
+server gamerule doDaylightCycle false
+server time set midnight
+server yvanchu levelup 20 enc_bag
+wait 5
+enc_bag creativeset 36 yvanchuyaoshou:spirit_beast_bag 1
+enc_bag slot 0
+wait 5
+# 自动绑定持有者
+enc_bag cmd "data get entity @s SelectedItem"
+enc_bag assert chat BagOwner
+enc_bag assert chat enc_bag
+# 空袋右键空气
+enc_bag useair
+wait 5
+enc_bag assert chat 空空如也
+# 召唤 3 只已契约灵兽（UUID 通过 data modify 从玩家复制）
+server summon yvanchuyaoshou:yaoshou_001 2002.5 100 2000.5
+server summon yvanchuyaoshou:yaoshou_001 2000.5 100 2002.5
+server summon yvanchuyaoshou:yaoshou_001 1998.5 100 2000.5
+wait 5
+server execute as @e[type=yvanchuyaoshou:yaoshou_001] run data merge entity @s {ForgeData:{BeastTamed:1b,jingjie:1,BeastLoyalty:50,BeastMode:"follow"}}
+server execute as @e[type=yvanchuyaoshou:yaoshou_001] run data modify entity @s ForgeData.BeastOwner set from entity enc_bag UUID
+wait 5
+# 右键对准一只 -> 收 1 只
+enc_bag interact yvanchuyaoshou:yaoshou_001
+wait 5
+enc_bag assert chat 已收入灵兽袋（1/3）
+enc_bag cmd "data get entity @s SelectedItem"
+enc_bag assert chat StoredBeasts
+# 潜行右键 -> 5 格内剩余 2 只一起收
+enc_bag sneak on
+wait 3
+enc_bag interact yvanchuyaoshou:yaoshou_001
+wait 5
+enc_bag assert chat 已收入 2 只灵兽到灵兽袋（3/3）
+enc_bag sneak off
+wait 3
+# 第 4 只：袋满
+server summon yvanchuyaoshou:yaoshou_001 2002.5 100 2000.5
+wait 5
+server execute as @e[type=yvanchuyaoshou:yaoshou_001] run data merge entity @s {ForgeData:{BeastTamed:1b,jingjie:1,BeastLoyalty:50,BeastMode:"follow"}}
+server execute as @e[type=yvanchuyaoshou:yaoshou_001] run data modify entity @s ForgeData.BeastOwner set from entity enc_bag UUID
+wait 3
+enc_bag interact yvanchuyaoshou:yaoshou_001
+wait 5
+enc_bag assert chat 灵兽袋已满（3/3）
+# 袋内有灵兽时右键空气 -> 服务端发出打开界面包
+enc_bag useair
+wait 5
+say === spirit beast bag test done ===

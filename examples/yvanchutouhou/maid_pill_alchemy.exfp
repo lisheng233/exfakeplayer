@@ -1,0 +1,105 @@
+# 女仆炼丹 / 吃丹药任务 / 玩家喂丹药验收（2026-12-14）
+require mod yvanchutouhou
+require mod yvanchuliandan
+require mod touhou_little_maid
+
+server kill @e[tag=pill_test]
+server kill @e[tag=alchemy_test]
+despawn maid_bot
+spawn maid_bot
+server gamemode creative maid_bot
+wait 20
+server fill -4 199 -4 4 199 4 minecraft:stone
+maid_bot move 0.5 200 0.5
+wait 10
+maid_bot fixture playerdata
+wait 10
+maid_bot op true
+server gamemode survival maid_bot
+wait 5
+maid_bot assert alive
+
+# ============ 女仆 A：吃丹药任务 ============
+server summon touhou_little_maid:maid 1.5 200 0.5 {Owner:"d4a59755-c1bd-3fd8-8630-b44e593fe1bc",Tame:1b,Tags:["pill_test"],MaidTask:"yvanchutouhou:pill"}
+wait 20
+server tlm maid @e[tag=pill_test,limit=1] no_ai true
+wait 5
+maid_bot cmd yvanchutouhou maid @e[tag=pill_test,limit=1] task yvanchutouhou:pill
+maid_bot assert chat task to Pill Taking
+
+# --- 凡人（大境界0）：超阶丹药不选 ---
+maid_bot cmd yvanchutouhou maid @e[tag=pill_test,limit=1] cultivation set jingjie 0
+wait 5
+server damage @e[tag=pill_test,limit=1] 10 minecraft:generic
+wait 5
+maid_bot cmd yvanchutouhou debug pillplan @e[tag=pill_test,limit=1]
+maid_bot assert chat used=false
+maid_bot assert chat choice=none
+
+# --- 筑基（大境界2）：同阶/低阶丹药可吃 ---
+maid_bot cmd yvanchutouhou maid @e[tag=pill_test,limit=1] cultivation set jingjie 5
+wait 10
+maid_bot cmd yvanchutouhou debug pillplan @e[tag=pill_test,limit=1]
+maid_bot assert chat used=true
+# 等服丹冷却结束（默认 40 tick）
+wait 60
+
+# ============ 玩家手动喂丹药 ============
+# 正常低阶丹（回春，1阶）→ 服下并获得效果
+server gamemode creative maid_bot
+wait 2
+maid_bot creativeset 36 yvanchuliandan:danyao 1 {"回春":1b,"回春level":1,"回春time":200}
+maid_bot slot 0
+wait 2
+server gamemode survival maid_bot
+wait 2
+maid_bot interact touhou_little_maid:maid
+wait 10
+assert entity @e[tag=pill_test,limit=1] effect yvanchuliandan:huichun > 0
+# 等冷却结束再测强喂
+wait 60
+
+# 九阶丹强喂 → 药性过猛，女仆当场去世
+server gamemode creative maid_bot
+wait 2
+maid_bot creativeset 36 yvanchuliandan:danyao 1 {"danyaodengji":9,"回天":1b,"回天level":9,"回天time":1}
+maid_bot slot 0
+wait 2
+server gamemode survival maid_bot
+wait 2
+maid_bot interact touhou_little_maid:maid
+# 药性过猛致死：尸体会在 20 tick 后移除，用 notexists 断言死亡
+wait 30
+assert entity @e[tag=pill_test,limit=1] notexists
+
+# ============ 女仆 B：炼丹任务 ============
+server summon touhou_little_maid:maid 1.5 200 2.5 {Owner:"d4a59755-c1bd-3fd8-8630-b44e593fe1bc",Tame:1b,Tags:["alchemy_test"],MaidTask:"yvanchutouhou:alchemy"}
+wait 20
+server tlm maid @e[tag=alchemy_test,limit=1] no_ai true
+wait 5
+maid_bot cmd yvanchutouhou maid @e[tag=alchemy_test,limit=1] task yvanchutouhou:alchemy
+maid_bot assert chat task to Alchemy
+
+# 9 级丹炉 + 炉盖 + 9 级火
+server setblock 2 199 2 yvanchuxiuzhen:huoyanblock_09
+server setblock 2 200 2 yvanchuliandan:liandan_0901
+server setblock 2 201 2 yvanchuliandan:liandan_0902
+wait 10
+
+# 给女仆一套测试材料
+maid_bot cmd yvanchutouhou debug kit @e[tag=alchemy_test,limit=1]
+maid_bot assert chat 炼丹测试材料
+wait 5
+maid_bot cmd yvanchutouhou debug alchemy @e[tag=alchemy_test,limit=1]
+maid_bot assert chat 材料齐
+
+# 反复投料模拟整炉（单次成功率约 44%，8 次几乎必出丹）
+loop 8 as i {
+    maid_bot cmd yvanchutouhou debug kit @e[tag=alchemy_test,limit=1]
+    wait 3
+    maid_bot cmd yvanchutouhou debug alchemyfast @e[tag=alchemy_test,limit=1]
+    maid_bot assert chat 收尾=COLLECTED
+    wait 5
+}
+
+say maid pill alchemy review done

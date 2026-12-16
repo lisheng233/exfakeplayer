@@ -1,0 +1,128 @@
+# 临时夹具：用 minecraft:paper 模拟 apotheosis:gem 的 NBT 过滤路径
+despawn enc_g1
+despawn enc_g2
+despawn enc_g3
+despawn enc_g4
+despawn enc_g5
+# 运行前需向 run/config 的 treasure_claim.items 临时加入：
+#   { "id": "minecraft:paper", "grade": 3, "gemNamespace": "yvanchuapoth",
+#     "rarityGrades": { "rare": 3, "epic": 4, "mythic": 5, "ancient": 6 } }
+# 并执行 encounter reload；跑完移除该夹具（见测试记录）。
+
+say === encounter gem nbt fixture start ===
+server fill 1997 99 1997 2003 99 2003 minecraft:stone
+server difficulty normal
+server gamerule doMobSpawning false
+server gamerule doDaylightCycle false
+server time set midnight
+server weather clear
+
+# G1: yvanchuapoth 宝石 + mythic -> grade 5
+despawn enc_g1
+spawn enc_g1
+enc_g1 fixture playerdata
+wait 10
+enc_g1 op true
+server gamemode survival enc_g1
+enc_g1 move 2000.5 100 2000.5
+wait 5
+enc_g1 cleanup entities type:minecraft:zombie
+server yvanchu levelup 1 enc_g1
+wait 5
+server summon minecraft:item 2000.5 100 2000.5 {Item:{id:"minecraft:paper",Count:1b,tag:{gem:"yvanchuapoth:leiji_gem",affix_data:{rarity:"apotheosis:mythic"}}},PickupDelay:0s}
+wait 5
+capture grade enc_g1 pd:enc_grade
+assert var grade 5
+wait 45
+enc_g1 assert chat 小辈速速放下手中机缘
+enc_g1 cmd "encounter choice yield"
+wait 3
+enc_g1 cleanup entities type:minecraft:zombie
+despawn enc_g1
+log G1 done
+
+# G2: 非 yvanchuapoth 宝石 + mythic -> 不触发
+despawn enc_g2
+spawn enc_g2
+enc_g2 fixture playerdata
+wait 10
+enc_g2 op true
+server gamemode survival enc_g2
+enc_g2 move 2000.5 100 2000.5
+wait 5
+enc_g2 cleanup entities type:minecraft:zombie
+server yvanchu levelup 1 enc_g2
+wait 5
+server summon minecraft:item 2000.5 100 2000.5 {Item:{id:"minecraft:paper",Count:1b,tag:{gem:"apotheosis:ballast",affix_data:{rarity:"apotheosis:mythic"}}},PickupDelay:0s}
+wait 10
+enc_g2 cmd "encounter state"
+enc_g2 assert chat pending=false
+despawn enc_g2
+log G2 done
+
+# G3: yvanchuapoth 宝石 + common -> 不触发
+despawn enc_g3
+spawn enc_g3
+enc_g3 fixture playerdata
+wait 10
+enc_g3 op true
+server gamemode survival enc_g3
+enc_g3 move 2000.5 100 2000.5
+wait 5
+enc_g3 cleanup entities type:minecraft:zombie
+server yvanchu levelup 1 enc_g3
+wait 5
+server summon minecraft:item 2000.5 100 2000.5 {Item:{id:"minecraft:paper",Count:1b,tag:{gem:"yvanchuapoth:lingli_gem_flat",affix_data:{rarity:"apotheosis:common"}}},PickupDelay:0s}
+wait 10
+enc_g3 cmd "encounter state"
+enc_g3 assert chat pending=false
+despawn enc_g3
+log G3 done
+
+# G4: yvanchuapoth 宝石 + rare -> grade 3
+despawn enc_g4
+spawn enc_g4
+enc_g4 fixture playerdata
+wait 10
+enc_g4 op true
+server gamemode survival enc_g4
+enc_g4 move 2000.5 100 2000.5
+wait 5
+enc_g4 cleanup entities type:minecraft:zombie
+server yvanchu levelup 1 enc_g4
+wait 5
+server summon minecraft:item 2000.5 100 2000.5 {Item:{id:"minecraft:paper",Count:1b,tag:{gem:"yvanchuapoth:lingli_gem_pct",affix_data:{rarity:"apotheosis:rare"}}},PickupDelay:0s}
+wait 5
+capture grade enc_g4 pd:enc_grade
+assert var grade 3
+wait 45
+enc_g4 cmd "encounter choice yield"
+wait 3
+enc_g4 cleanup entities type:minecraft:zombie
+despawn enc_g4
+log G4 done
+
+# G5: yvanchuapoth 宝石 + ancient -> grade 6
+despawn enc_g5
+spawn enc_g5
+enc_g5 fixture playerdata
+wait 10
+enc_g5 op true
+server gamemode survival enc_g5
+enc_g5 move 2000.5 100 2000.5
+wait 5
+enc_g5 cleanup entities type:minecraft:zombie
+server yvanchu levelup 1 enc_g5
+wait 5
+server summon minecraft:item 2000.5 100 2000.5 {Item:{id:"minecraft:paper",Count:1b,tag:{gem:"yvanchuapoth:tianyuan_gem",affix_data:{rarity:"apotheosis:ancient"}}},PickupDelay:0s}
+wait 5
+capture grade enc_g5 pd:enc_grade
+assert var grade 6
+wait 45
+enc_g5 cmd "encounter choice yield"
+wait 3
+enc_g5 cleanup entities type:minecraft:zombie
+despawn enc_g5
+log G5 done
+
+say === encounter gem nbt fixture done ===

@@ -1,0 +1,180 @@
+# 丹药药性 + 复杂炼丹验收（2026-12-14）
+# A 回春 / B 回天 / C 归元 / D 长生 / E 灵涌 / F 金髓 / G 药性过猛 / H 正常丹 / I 越级炸炉 / J 品质只乘一次
+require mod yvanchuliandan
+
+despawn pr_a
+despawn pr_b
+spawn pr_a
+spawn pr_b
+server gamemode creative pr_a
+server gamemode creative pr_b
+wait 20
+server fill -3 199 -3 5 199 5 minecraft:stone
+pr_a move 0.5 200 0.5
+pr_b move 1.5 200 0.5
+wait 10
+pr_a fixture playerdata
+pr_b fixture playerdata
+wait 10
+server gamemode survival pr_a
+server gamemode survival pr_b
+server yvanchu levelup 5 pr_a
+server yvanchu levelup 5 pr_b
+wait 10
+pr_a assert alive
+pr_b assert alive
+
+# ---------- A 回春：每秒 1×等级，对照对比 ----------
+server damage pr_a 10 minecraft:generic
+server damage pr_b 10 minecraft:generic
+wait 25
+capture ah0 pr_a health
+capture bh0 pr_b health
+server effect give pr_a yvanchuliandan:huichun 6 0
+wait 120
+capture ah1 pr_a health
+capture bh1 pr_b health
+calc ahuichun ${ah1} - ${ah0}
+calc bhuichun ${bh1} - ${bh0}
+log 回春 A=${ahuichun} B=${bhuichun}
+assert var ahuichun > ${bhuichun}
+
+# ---------- B 回天：瞬回 20% 最大生命 ----------
+wait 30
+server damage pr_a 30 minecraft:generic
+wait 5
+capture huitian0 pr_a health
+server effect give pr_a yvanchuliandan:huitian 1 0
+wait 3
+capture huitian1 pr_a health
+calc huitianGain ${huitian1} - ${huitian0}
+log 回天回血=${huitianGain}
+assert var huitianGain >= 8
+
+# ---------- C 归元：瞬回 35% 最大灵力（amp3） ----------
+capture power0 pr_a cap:IYvanchuxiuzhenData.power
+server effect give pr_a yvanchuliandan:guiyuan 1 3
+wait 3
+capture power1 pr_a cap:IYvanchuxiuzhenData.power
+calc guiyuanGain ${power1} - ${power0}
+log 归元回灵=${guiyuanGain}
+assert var guiyuanGain >= 100
+
+# ---------- D 长生：持续百分比回血，对照对比 ----------
+server damage pr_a 10 minecraft:generic
+server damage pr_b 10 minecraft:generic
+wait 25
+capture ch0 pr_a health
+capture dh0 pr_b health
+server effect give pr_a yvanchuliandan:changsheng 5 8
+wait 100
+capture ch1 pr_a health
+capture dh1 pr_b health
+calc changshengA ${ch1} - ${ch0}
+calc changshengB ${dh1} - ${dh0}
+log 长生 A=${changshengA} B=${changshengB}
+calc changshengDiff ${changshengA} - ${changshengB}
+assert var changshengDiff > 3
+
+# ---------- E 灵涌：持续百分比回灵 ----------
+capture power2 pr_a cap:IYvanchuxiuzhenData.power
+server effect give pr_a yvanchuliandan:lingyong 5 8
+wait 100
+capture power3 pr_a cap:IYvanchuxiuzhenData.power
+calc lingyongGain ${power3} - ${power2}
+log 灵涌回灵=${lingyongGain}
+assert var lingyongGain >= 40
+
+# ---------- F 金髓：护盾抵消伤害 ----------
+wait 40
+server effect give pr_a yvanchuliandan:jinsui 30 4
+wait 3
+capture jh0 pr_a health
+capture kh0 pr_b health
+server damage pr_a 20 minecraft:generic
+server damage pr_b 20 minecraft:generic
+wait 5
+capture jh1 pr_a health
+capture kh1 pr_b health
+calc jinsuiA ${jh0} - ${jh1}
+calc jinsuiB ${kh0} - ${kh1}
+log 金髓受伤 A=${jinsuiA} B=${jinsuiB}
+calc jinsuiDiff ${jinsuiB} - ${jinsuiA}
+assert var jinsuiDiff >= 3
+
+# ---------- G 药性过猛：九阶丹必死 ----------
+server gamemode creative pr_a
+wait 3
+pr_a creativeset 36 yvanchuliandan:danyao 1 {"danyaodengji":9,"回天":1b,"回天level":9,"回天time":1,"品质":4,"品质版本":2}
+pr_a slot 0
+wait 3
+server gamemode survival pr_a
+wait 3
+pr_a use 45
+wait 40
+pr_a assert dead
+server efp respawn pr_a
+wait 20
+pr_a assert alive
+
+# ---------- H 正常丹药不触发过猛 ----------
+server gamemode creative pr_a
+wait 3
+pr_a creativeset 36 yvanchuliandan:danyao 1 {"danyaodengji":1,"回天":1b,"回天level":1,"回天time":1,"品质":2,"品质版本":2}
+pr_a slot 0
+wait 3
+server gamemode survival pr_a
+wait 3
+pr_a use 45
+wait 40
+pr_a assert alive
+
+# ---------- I 复杂模式越级炸炉：炉+盖一起没 ----------
+server gamemode creative pr_a
+wait 3
+server setblock 4 199 4 yvanchuxiuzhen:huoyanblock_09
+server setblock 4 200 4 yvanchuliandan:liandan_0901
+server setblock 4 201 4 yvanchuliandan:liandan_0902
+wait 10
+pr_a blockdata merge 4 200 4 {ForgeData:{huoyan:9,danluLEVEL:9,liandanLEVEL:10,danyaodengji:1,danyaotier:1,kaishi:1b,caoyao1:"回天",caoyao1dengji:9,caoyao1time:20,caoyao2:"长生",caoyao2dengji:9,caoyao2time:20,caoyao3:"归元",caoyao3dengji:9,caoyao3time:20,caoyao4:"灵涌",caoyao4dengji:9,caoyao4time:20,yaoyin_element:1,yaoyin_level:1}}
+wait 60
+pr_a assert block 4 200 4 minecraft:air
+pr_a assert block 4 201 4 minecraft:air
+
+# ---------- J 品质只乘一次：极品≈下品×1.22（不是×1.49） ----------
+pr_a fixture playerdata
+pr_b fixture playerdata
+wait 10
+pr_a move 0.5 200 0.5
+pr_b move 1.5 200 0.5
+server gamemode creative pr_a
+server gamemode creative pr_b
+wait 3
+server yvanchu levelup 5 pr_a
+server yvanchu levelup 5 pr_b
+wait 5
+capture baseA0 pr_a cap:IYvanchuxiuzhenData.base
+capture baseB0 pr_b cap:IYvanchuxiuzhenData.base
+pr_a creativeset 36 yvanchuliandan:danyao 1 {"danyaodengji":1,"增加真元":0.3d,"品质":1,"品质版本":2}
+pr_b creativeset 36 yvanchuliandan:danyao 1 {"danyaodengji":1,"增加真元":0.3d,"品质":4,"品质版本":2}
+pr_a slot 0
+pr_b slot 0
+wait 3
+server gamemode survival pr_a
+server gamemode survival pr_b
+wait 3
+pr_a use 45
+pr_b use 45
+wait 60
+capture baseA1 pr_a cap:IYvanchuxiuzhenData.base
+capture baseB1 pr_b cap:IYvanchuxiuzhenData.base
+calc gainLow ${baseA1} - ${baseA0}
+calc gainHigh ${baseB1} - ${baseB0}
+log 品质 下品=${gainLow} 极品=${gainHigh}
+assert var gainHigh > ${gainLow}
+calc qratio ${gainHigh} / ${gainLow}
+log 品质比=${qratio}
+assert var qratio > 1.1
+assert var qratio < 1.35
+
+say pill review done

@@ -1,0 +1,415 @@
+# treasure_claim 夺宝奇遇多轮测试
+despawn enc_r1
+despawn enc_r2
+despawn enc_r3
+despawn enc_r4
+despawn enc_r5
+despawn enc_r6
+despawn enc_r7
+despawn enc_r8
+despawn enc_r9
+despawn enc_r10
+despawn enc_r11
+despawn enc_r12
+# 覆盖：品阶门槛（高境界看不上低阶物）、道祖后不触发、已删除物品不触发、
+#       新表物品 grade、九级妖兽材料=10 / 妖丹=9、yield/identity/refuse/超时自动拒绝。
+# 需要：yvanchuxiuzhen + yvanchuyaoshou + fabaokuozhan + yvanchuliandan + exfakeplayer
+
+say === encounter treasure test start ===
+server fill 1997 99 1997 2003 99 2003 minecraft:stone
+server difficulty normal
+server gamerule doMobSpawning false
+server gamerule doDaylightCycle false
+server time set midnight
+server weather clear
+
+# ==========================================================
+# R1 炼气：3 级灵石 -> 触发；交出机缘(yield) -> 物品移除、NPC 退去
+# ==========================================================
+despawn enc_r1
+spawn enc_r1
+enc_r1 fixture playerdata
+wait 10
+enc_r1 op true
+server gamemode survival enc_r1
+enc_r1 move 2000.5 100 2000.5
+wait 5
+enc_r1 cleanup entities type:minecraft:zombie
+server yvanchu levelup 1 enc_r1
+wait 5
+capture jj enc_r1 cap:IYvanchuxiuzhenData.jingjie
+assert var jj 1
+server summon minecraft:item 2000.5 100 2000.5 {Item:{id:"yvanchuxiuzhen:cailiaolingshi_03",Count:1b},PickupDelay:0s}
+wait 5
+capture pend enc_r1 pd:enc_pending
+assert var pend 1
+capture grade enc_r1 pd:enc_grade
+assert var grade 3
+capture item enc_r1 pd:enc_item
+assert var item yvanchuxiuzhen:cailiaolingshi_03
+capture cnt enc_r1 count:yvanchuxiuzhen:cailiaolingshi_03
+assert var cnt 1
+wait 45
+enc_r1 assert chat 小辈速速放下手中机缘
+assert entity @e[type=minecraft:zombie,limit=1] exists
+enc_r1 cmd "encounter choice yield"
+wait 5
+enc_r1 assert chat 你交出机缘
+enc_r1 cmd "encounter choice yield"
+wait 2
+enc_r1 assert chat 现在没有需要回应的奇遇
+capture cnt enc_r1 count:yvanchuxiuzhen:cailiaolingshi_03
+assert var cnt 0
+assert entity @e[type=minecraft:zombie,limit=1] notexists
+despawn enc_r1
+log R1 done
+
+# ==========================================================
+# R2 炼气：2 级异火（grade=3）-> 拒绝(refuse) -> NPC 保留敌对、物品保留
+# ==========================================================
+despawn enc_r2
+spawn enc_r2
+enc_r2 fixture playerdata
+wait 10
+enc_r2 op true
+server gamemode survival enc_r2
+enc_r2 move 2000.5 100 2000.5
+wait 5
+enc_r2 cleanup entities type:minecraft:zombie
+server yvanchu levelup 1 enc_r2
+wait 5
+server summon minecraft:item 2000.5 100 2000.5 {Item:{id:"yvanchuxiuzhen:huoyan_02",Count:1b},PickupDelay:0s}
+wait 5
+capture grade enc_r2 pd:enc_grade
+assert var grade 3
+wait 45
+enc_r2 assert chat 小辈速速放下手中机缘
+enc_r2 cmd "encounter choice refuse"
+wait 5
+enc_r2 assert chat 你拒绝交出机缘
+enc_r2 cmd "encounter choice yield"
+wait 2
+enc_r2 assert chat 现在没有需要回应的奇遇
+assert entity @e[type=minecraft:zombie,limit=1] exists
+capture cnt enc_r2 count:yvanchuxiuzhen:huoyan_02
+assert var cnt 1
+enc_r2 cleanup entities type:minecraft:zombie
+despawn enc_r2
+log R2 done
+
+# ==========================================================
+# R3 化神(大境界5)：3 级妖丹不触发；7 级灵石触发 -> 亮身份(散修 -> 敌对)
+# ==========================================================
+despawn enc_r3
+spawn enc_r3
+enc_r3 fixture playerdata
+wait 10
+enc_r3 op true
+server gamemode survival enc_r3
+enc_r3 move 2000.5 100 2000.5
+wait 5
+enc_r3 cleanup entities type:minecraft:zombie
+server yvanchu levelup 17 enc_r3
+wait 5
+capture jj enc_r3 cap:IYvanchuxiuzhenData.jingjie
+assert var jj 17
+server summon minecraft:item 2000.5 100 2000.5 {Item:{id:"yvanchuyaoshou:yaodan_0103",Count:1b},PickupDelay:0s}
+wait 10
+enc_r3 cmd "encounter state"
+enc_r3 assert chat pending=false
+capture cnt enc_r3 count:yvanchuyaoshou:yaodan_0103
+assert var cnt 1
+server summon minecraft:item 2000.5 100 2000.5 {Item:{id:"yvanchuxiuzhen:cailiaolingshi_07",Count:1b},PickupDelay:0s}
+wait 5
+capture pend enc_r3 pd:enc_pending
+assert var pend 1
+capture grade enc_r3 pd:enc_grade
+assert var grade 7
+wait 45
+enc_r3 assert chat 小辈速速放下手中机缘
+enc_r3 cmd "encounter choice identity"
+wait 5
+enc_r3 assert chat 无名散修
+enc_r3 cmd "encounter choice yield"
+wait 2
+enc_r3 assert chat 现在没有需要回应的奇遇
+assert entity @e[type=minecraft:zombie,limit=1] exists
+enc_r3 cleanup entities type:minecraft:zombie
+despawn enc_r3
+log R3 done
+
+# ==========================================================
+# R4 结丹(大境界3) + 魔道：5 级灵石触发 -> 亮身份(魔修 -> 敌对)
+# ==========================================================
+despawn enc_r4
+spawn enc_r4
+enc_r4 fixture playerdata
+wait 10
+enc_r4 op true
+server gamemode survival enc_r4
+enc_r4 move 2000.5 100 2000.5
+wait 5
+enc_r4 cleanup entities type:minecraft:zombie
+server yvanchu levelup 9 enc_r4
+wait 5
+enc_r4 button 1
+wait 5
+enc_r4 assert chat 你选择了魔道
+server summon minecraft:item 2000.5 100 2000.5 {Item:{id:"yvanchuxiuzhen:cailiaolingshi_05",Count:1b},PickupDelay:0s}
+wait 5
+capture pend enc_r4 pd:enc_pending
+assert var pend 1
+capture grade enc_r4 pd:enc_grade
+assert var grade 5
+wait 45
+enc_r4 assert chat 小辈速速放下手中机缘
+enc_r4 cmd "encounter choice identity"
+wait 5
+enc_r4 assert chat 魔修也敢报家门
+enc_r4 cmd "encounter choice yield"
+wait 2
+enc_r4 assert chat 现在没有需要回应的奇遇
+assert entity @e[type=minecraft:zombie,limit=1] exists
+enc_r4 cleanup entities type:minecraft:zombie
+despawn enc_r4
+log R4 done
+
+# ==========================================================
+# R5 金仙(大境界10)：9 级妖丹不触发；九级妖兽材料(10级)触发 -> yield
+# ==========================================================
+despawn enc_r5
+spawn enc_r5
+enc_r5 fixture playerdata
+wait 10
+enc_r5 op true
+server gamemode survival enc_r5
+enc_r5 move 2000.5 100 2000.5
+wait 5
+enc_r5 cleanup entities type:minecraft:zombie
+server yvanchu levelup 37 enc_r5
+wait 5
+capture jj enc_r5 cap:IYvanchuxiuzhenData.jingjie
+assert var jj 37
+server summon minecraft:item 2000.5 100 2000.5 {Item:{id:"yvanchuyaoshou:yaodan_0409",Count:1b},PickupDelay:0s}
+wait 10
+enc_r5 cmd "encounter state"
+enc_r5 assert chat pending=false
+capture cnt enc_r5 count:yvanchuyaoshou:yaodan_0409
+assert var cnt 1
+server summon minecraft:item 2000.5 100 2000.5 {Item:{id:"yvanchuyaoshou:caientity_0201",Count:1b},PickupDelay:0s}
+wait 5
+capture pend enc_r5 pd:enc_pending
+assert var pend 1
+capture grade enc_r5 pd:enc_grade
+assert var grade 10
+wait 45
+enc_r5 assert chat 小辈速速放下手中机缘
+enc_r5 cmd "encounter choice yield"
+wait 5
+enc_r5 assert chat 你交出机缘
+enc_r5 cmd "encounter choice yield"
+wait 2
+enc_r5 assert chat 现在没有需要回应的奇遇
+capture cnt enc_r5 count:yvanchuyaoshou:caientity_0201
+assert var cnt 0
+assert entity @e[type=minecraft:zombie,limit=1] notexists
+despawn enc_r5
+log R5 done
+
+# ==========================================================
+# R6 道祖(大境界11)：任何物品都不触发
+# ==========================================================
+despawn enc_r6
+spawn enc_r6
+enc_r6 fixture playerdata
+wait 10
+enc_r6 op true
+server gamemode survival enc_r6
+enc_r6 move 2000.5 100 2000.5
+wait 5
+enc_r6 cleanup entities type:minecraft:zombie
+server yvanchu levelup 41 enc_r6
+wait 5
+capture jj enc_r6 cap:IYvanchuxiuzhenData.jingjie
+assert var jj 41
+server summon minecraft:item 2000.5 100 2000.5 {Item:{id:"yvanchuxiuzhen:cailiaolingshi_09",Count:1b},PickupDelay:0s}
+wait 10
+enc_r6 cmd "encounter state"
+enc_r6 assert chat pending=false
+capture cnt enc_r6 count:yvanchuxiuzhen:cailiaolingshi_09
+assert var cnt 1
+despawn enc_r6
+log R6 done
+
+# ==========================================================
+# R7 合体(大境界7)：生机石(7级)触发 -> 不选择，超时自动拒绝
+# ==========================================================
+despawn enc_r7
+spawn enc_r7
+enc_r7 fixture playerdata
+wait 10
+enc_r7 op true
+server gamemode survival enc_r7
+enc_r7 move 2000.5 100 2000.5
+wait 5
+enc_r7 cleanup entities type:minecraft:zombie
+server yvanchu levelup 25 enc_r7
+wait 5
+capture jj enc_r7 cap:IYvanchuxiuzhenData.jingjie
+assert var jj 25
+server summon minecraft:item 2000.5 100 2000.5 {Item:{id:"yvanchuxiuzhen:caiitem_05",Count:1b},PickupDelay:0s}
+wait 5
+capture pend enc_r7 pd:enc_pending
+assert var pend 1
+capture grade enc_r7 pd:enc_grade
+assert var grade 7
+wait 45
+enc_r7 assert chat 小辈速速放下手中机缘
+wait 420
+enc_r7 assert chat 你拒绝交出机缘
+enc_r7 cmd "encounter choice yield"
+wait 2
+enc_r7 assert chat 现在没有需要回应的奇遇
+assert entity @e[type=minecraft:zombie,limit=1] exists
+capture cnt enc_r7 count:yvanchuxiuzhen:caiitem_05
+assert var cnt 1
+enc_r7 cleanup entities type:minecraft:zombie
+despawn enc_r7
+log R7 done
+
+# ==========================================================
+# R8 已从表中删除的 1 级灵石：不触发
+# ==========================================================
+despawn enc_r8
+spawn enc_r8
+enc_r8 fixture playerdata
+wait 10
+enc_r8 op true
+server gamemode survival enc_r8
+enc_r8 move 2000.5 100 2000.5
+wait 5
+enc_r8 cleanup entities type:minecraft:zombie
+server yvanchu levelup 1 enc_r8
+wait 5
+server summon minecraft:item 2000.5 100 2000.5 {Item:{id:"yvanchuxiuzhen:cailiaolingshi_01",Count:1b},PickupDelay:0s}
+wait 10
+enc_r8 cmd "encounter state"
+enc_r8 assert chat pending=false
+capture cnt enc_r8 count:yvanchuxiuzhen:cailiaolingshi_01
+assert var cnt 1
+despawn enc_r8
+log R8 done
+
+# ==========================================================
+# R9 已从表中删除的 2 级矿：不触发
+# ==========================================================
+despawn enc_r9
+spawn enc_r9
+enc_r9 fixture playerdata
+wait 10
+enc_r9 op true
+server gamemode survival enc_r9
+enc_r9 move 2000.5 100 2000.5
+wait 5
+enc_r9 cleanup entities type:minecraft:zombie
+server yvanchu levelup 1 enc_r9
+wait 5
+server summon minecraft:item 2000.5 100 2000.5 {Item:{id:"fabaokuozhan:cailiao91",Count:1b},PickupDelay:0s}
+wait 10
+enc_r9 cmd "encounter state"
+enc_r9 assert chat pending=false
+capture cnt enc_r9 count:fabaokuozhan:cailiao91
+assert var cnt 1
+despawn enc_r9
+log R9 done
+
+# ==========================================================
+# R10 炼气：异火宝盒(5级) -> 触发 -> yield
+# ==========================================================
+despawn enc_r10
+spawn enc_r10
+enc_r10 fixture playerdata
+wait 10
+enc_r10 op true
+server gamemode survival enc_r10
+enc_r10 move 2000.5 100 2000.5
+wait 5
+enc_r10 cleanup entities type:minecraft:zombie
+server yvanchu levelup 1 enc_r10
+wait 5
+server summon minecraft:item 2000.5 100 2000.5 {Item:{id:"yvanchuxiuzhen:diao_03",Count:1b},PickupDelay:0s}
+wait 5
+capture pend enc_r10 pd:enc_pending
+assert var pend 1
+capture grade enc_r10 pd:enc_grade
+assert var grade 5
+wait 45
+enc_r10 assert chat 小辈速速放下手中机缘
+enc_r10 cmd "encounter choice yield"
+wait 5
+enc_r10 assert chat 你交出机缘
+capture cnt enc_r10 count:yvanchuxiuzhen:diao_03
+assert var cnt 0
+despawn enc_r10
+log R10 done
+
+# ==========================================================
+# R11 炼气：妖丹盒(6级) -> 触发 -> refuse
+# ==========================================================
+despawn enc_r11
+spawn enc_r11
+enc_r11 fixture playerdata
+wait 10
+enc_r11 op true
+server gamemode survival enc_r11
+enc_r11 move 2000.5 100 2000.5
+wait 5
+enc_r11 cleanup entities type:minecraft:zombie
+server yvanchu levelup 1 enc_r11
+wait 5
+server summon minecraft:item 2000.5 100 2000.5 {Item:{id:"yvanchuyaoshou:diaoluo_04",Count:1b},PickupDelay:0s}
+wait 5
+capture pend enc_r11 pd:enc_pending
+assert var pend 1
+capture grade enc_r11 pd:enc_grade
+assert var grade 6
+wait 45
+enc_r11 assert chat 小辈速速放下手中机缘
+enc_r11 cmd "encounter choice refuse"
+wait 5
+enc_r11 assert chat 你拒绝交出机缘
+enc_r11 cleanup entities type:minecraft:zombie
+despawn enc_r11
+log R11 done
+
+# ==========================================================
+# R12 炼气：湛蓝精金(cailian23, 7级) -> 触发 -> yield
+# ==========================================================
+despawn enc_r12
+spawn enc_r12
+enc_r12 fixture playerdata
+wait 10
+enc_r12 op true
+server gamemode survival enc_r12
+enc_r12 move 2000.5 100 2000.5
+wait 5
+enc_r12 cleanup entities type:minecraft:zombie
+server yvanchu levelup 1 enc_r12
+wait 5
+server summon minecraft:item 2000.5 100 2000.5 {Item:{id:"fabaokuozhan:cailian23",Count:1b},PickupDelay:0s}
+wait 5
+capture pend enc_r12 pd:enc_pending
+assert var pend 1
+capture grade enc_r12 pd:enc_grade
+assert var grade 7
+wait 45
+enc_r12 assert chat 小辈速速放下手中机缘
+enc_r12 cmd "encounter choice yield"
+wait 5
+enc_r12 assert chat 你交出机缘
+capture cnt enc_r12 count:fabaokuozhan:cailian23
+assert var cnt 0
+despawn enc_r12
+log R12 done
+
+say === encounter treasure test done ===
