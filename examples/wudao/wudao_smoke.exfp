@@ -1,0 +1,43 @@
+# 武道（Wudao）冒烟测试（Ex Fake Player 驱动）
+require mod wudao
+despawn wu_bot
+spawn wu_bot
+server wudao reset wu_bot
+wait 5
+server gamemode creative wu_bot
+wait 10
+wu_bot assert alive
+
+# 初始：凡体（阶位 0）
+capture r0 wu_bot cap:PlayerWudaoData.realmStage
+assert var r0 0
+
+# 控制台设置境界：属性与劲气同步重算
+server wudao realm set 10 wu_bot
+wait 5
+capture r1 wu_bot cap:PlayerWudaoData.realmStage
+assert var r1 10
+capture nl wu_bot cap:PlayerWudaoData.neili
+assert var nl > 0
+
+# 修为读写
+server wudao cultivation set 120.5 wu_bot
+wait 3
+capture cul wu_bot cap:PlayerWudaoData.cultivation
+assert var cul 120.5
+
+# 假人自己执行 /wudao info（默认客户端语言 en_us，命令反馈为英文），断言反馈内容
+wu_bot cmd "wudao info"
+wu_bot assert chat Realm
+wu_bot assert chat Cultivation
+wu_bot assert chat Jin Qi
+
+# 校验数据包与配置（需要 OP）
+wu_bot op true
+wu_bot cmd "wudao validate"
+wu_bot assert chat Validation passed
+wu_bot op false
+
+wu_bot dump full
+say wudao smoke done
+despawn wu_bot

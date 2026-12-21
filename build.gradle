@@ -1,9 +1,12 @@
 plugins {
     id 'eclipse'
     id 'net.minecraftforge.gradle' version '[6.0.16,6.2)'
+    // FG6 不内置 Mixin 支持，显式应用 MixinGradle（仓库配置见 settings.gradle）
+    // 仅用于 tick 控制：ServerLevel/玩家 tick 的冻结、步进与快进需要注入 MinecraftServer
+    id 'org.spongepowered.mixin' version '0.7.38'
 }
 
-version = '0.2.0'
+version = '0.3.0'
 group = 'com.lisheng.exfakeplayer'
 archivesBaseName = 'exfakeplayer'
 
@@ -22,6 +25,9 @@ minecraft {
             workingDirectory project.file('runClient')
             property 'forge.logging.markers', 'REGISTRIES'
             property 'forge.logging.console.level', 'debug'
+            // dev 环境的 Minecraft 是 official 映射，refmap 里是 SRG 名，需要反向重映射
+            property 'mixin.env.remapRefMap', 'true'
+            property 'mixin.env.refMapRemappingFile', "${projectDir}/build/createSrgToMcp/output.srg"
             // 客户端自动化：
             //   EFP_CLIENT_TEST_PLAYER=<假玩家名>  -> 自动连接并渲染导出后退出（CI 用）
             //   EFP_CLIENT_AUTOJOIN=1             -> 自动连接服务器但不自动渲染（用于服务端脚本远程渲染测试）
@@ -46,6 +52,8 @@ minecraft {
             workingDirectory project.file('run')
             property 'forge.logging.markers', 'REGISTRIES'
             property 'forge.logging.console.level', 'debug'
+            property 'mixin.env.remapRefMap', 'true'
+            property 'mixin.env.refMapRemappingFile', "${projectDir}/build/createSrgToMcp/output.srg"
             mods {
                 exfakeplayer {
                     source sourceSets.main
@@ -61,6 +69,14 @@ minecraft {
 
 dependencies {
     minecraft 'net.minecraftforge:forge:1.20.1-47.3.0'
+    // 注解处理器生成 refmap：把 @Inject(method="...") 的 official 名翻译成 SRG 名
+    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+}
+
+mixin {
+    add sourceSets.main, "exfakeplayer.refmap.json"
+    // dev-run 以目录形式加载，没有 jar MANIFEST，必须由 MixinGradle 追加 --mixin.config
+    config "exfakeplayer.mixins.json"
 }
 
 tasks.withType(JavaCompile).configureEach {
@@ -75,7 +91,9 @@ jar {
             "Specification-Version"   : "1",
             "Implementation-Title"    : project.name,
             "Implementation-Version"  : project.version,
-            "Implementation-Vendor"   : "lisheng"
+            "Implementation-Vendor"   : "lisheng",
+            // Forge 1.20.1 通过 jar MANIFEST 的 MixinConfigs 加载混入配置；缺少这一行生产环境混入不生效
+            "MixinConfigs"            : "exfakeplayer.mixins.json"
         ])
     }
 }
@@ -109,6 +127,8 @@ tasks.register('devJar', Jar) {
             "Implementation-Title"  : project.name,
             "Implementation-Version": project.version,
             "Implementation-Vendor" : "lisheng",
+            // devJar 放进别的 dev 运行目录（mods/）时同样需要 MixinConfigs
+            "MixinConfigs"          : "exfakeplayer.mixins.json",
             // 显式标记，避免有人拿 dev 包装进正式服后一脸问号
             "ExFakePlayer-Jar-Kind" : "dev-official-mappings"
         ])

@@ -20,17 +20,25 @@ Package: `com.lisheng.exfakeplayer` · Mod ID: `exfakeplayer` · License: GPL-3.
 | Vehicles | Mount/dismount boats & minecarts, boat driving (W/S throttle, A/D steering) through `ServerboundMoveVehiclePacket`, paddle & passenger input packets |
 | Rendering & export | Bots are synced to real clients; client-side off-screen render exports 5-view PNGs and OBJ+MTL+skin; **server scripts can request a connected client to render and return results** over a custom channel |
 | dump | Full state: `full/nbt/cap/mem/state/history` as JSON (+SNBT); capabilities are reflected from `CapabilityManager`; memory includes JVM heap/pools/GC and the player object field tree |
-| Scripting | Line-based DSL with variables (`set/calc/capture`, `${var}`, `${tick}`, `${rand:min:max}`), `loop N as i`, `waituntil` conditions with timeout, assertions, `/efp script run` |
+| Scripting | Line-based DSL with variables (`set/calc/capture`, `${var}`, `${tick}`, `${rand:min:max}`), `loop`, `if/elif/else`, `while`, `break/continue`, `include`, `fork/join`, `waituntil`, event & packet assertions, `/efp script run` |
+| Tick control | Mixin on `MinecraftServer`: `freeze/unfreeze/step <n>/rate <tps>/sprint/unsprint/stop/status` (freeze the world while scripts keep running, step tick-by-tick, change TPS, sprint as fast as possible) + script `wait <n> fast` |
+| ActionPack | `key <key> once|continuous|interval <ticks>` (e.g. `key attack continuous`, `key use interval 5`), `stop` (releases keys, cancels hold/press/interval tasks, aborts mining/use), `drop mainhand|offhand|slot:<0-40> [all]`, `jump`, `wakeup` |
+| Server event log | Forge event listener → ring buffer (join/leave/respawn/dimension/hurt/death/block_break/block_place/use_block/use_item/interact_entity/attack_entity/pickup/container_open/close/chat/advancement/trade/sleep); `clearevents`, `waituntil event`, `assert event <type> [count <op> <n>] [contains <text>]`, `capture <var> event <type> count|last [field]`, `/efp events` |
+| Client packet assertions | Simulated client records title/subtitle/actionbar/sound/particle/bossbar/screen/game_event semantically plus per-packet-type counts; `bot assert title|subtitle|actionbar|screen|sound|particle|bossbar|packet ...`, `capture ... title|lastsound|pkt:<Packet>`, `bot packets clear|status` |
+| Spawn options | `spawn <name> [at x y z] [facing yaw [pitch]] [in <gamemode|dimension>]` (legacy `spawn <name> <pos>` and `~` relative coords still work) |
+| P1 assertion / observation library (GameTest style) | `assert blockstate <x y z> prop=value...`, `assert blocktag`, `assert redstone [dir]`, `assert item <id|*> count|exists|notexists [near x y z [r]]`, `assert containerempty` / `assert containercontains <x y z> <id> [count op n]`, `assert entity <sel> count|health|holding|inventory|nbt|touching`, `assert snapshot <name> [same|diff <n>]`, `assert mspt <op> <v>`; player `assert effect <id> [amp|duration op v]`, `assert attribute`, `assert score`, `assert advancement`; captures `inv` (deterministic JSON), `effect:`/`effectamp:`/`attr:`/`score:`/`adv:`, `raycast`, `mspt`/`tps`, `e:<sel> nbt <path>`; `assert var <name> contains <text...>` |
+| P1 fixtures & deterministic triggers | `fixture save/paste` (block states + block-entity NBT templates, in place or `at <x y z>`), `fixture box` (hollow shell, barrier by default), `fixture clearitems [radius]`, `fixture playerstate save|restore` (position/inventory/effects/gamemode); `trigger randomtick|tiletick|blockevent|update|removeentity`; `snapshot save/clear/list` + `assert snapshot <name> [same|diff <n>]`; commands `/efp trigger`, `/efp snapshot` |
+| P1 server-side navigation | `goto <x y z> [tol <d>] [timeout <ticks>]` (A* grid: flat walk / step up 1 / drop ≤3), `follow <selector> [distance] [timeout]`, `collect <itemId|nearest> [radius] [timeout]`, `lookat entity <selector> [eyes|feet|closest]`, `raycast <x1 y1 z1> <x2 y2 z2> [collider|outline|visual] [none|source_only|any|water]`; drives real server physics tick by tick via `zza/yaw/jumping`; `stop` cancels navigation |
 
 ---
 
 ## Requirements & build
 
-- JDK 17, ForgeGradle 6, Forge `1.20.1-47.3.0`
+- JDK 17, ForgeGradle 6, Forge `1.20.1-47.3.0`; MixinGradle `org.spongepowered.mixin 0.7.38` + Mixin 0.8.5 for tick control (`settings.gradle` adds the Sponge repo; artifacts are cached for offline builds)
 - `org.gradle.java.home` is intentionally not pinned in this repository — point Gradle at a JDK 17 (e.g. add `org.gradle.java.home=<path-to-jdk17>` to `gradle.properties` locally).
 
 ```bash
-./gradlew build          # -> build/libs/exfakeplayer-0.2.0.jar
+./gradlew build          # -> build/libs/exfakeplayer-0.3.0.jar (+ exfakeplayer-0.3.0-dev.jar)
 ./gradlew runServer      # dev server
 ./gradlew runClient      # dev client
 ```
@@ -45,7 +53,31 @@ Server prerequisites for testing: `run/eula.txt` with `eula=true`, `online-mode=
 /efp selftest
 ```
 
-Expected: `STATE: COMPLETED successes=39 failures=0` in `run/exfakeplayer/scripts/results/selftest_1.log`.
+Expected: `STATE: COMPLETED successes=40 failures=0` in `run/exfakeplayer/scripts/results/selftest_1.log`.
+
+### Feature regression (P0: tick control / ActionPack / control flow / events + packets; P1: assertion library / fixtures + triggers / navigation)
+
+```bash
+_test/run_feature_pack.sh
+# copies examples/features/*.exfp and runs sequentially:
+#   P0: tick_control / action_pack / control_flow / events_packets
+#   P1: p1_asserts / p1_fixtures / p1_navigation
+# env: RCON_PORT (default 25575), EFP_SERVER_DIR (default run)
+```
+
+Measured (`0.3.0`, 2026-12-21, clean `./gradlew runServer` dev server; ports 25565/25575 were occupied by another process on the test machine, so tests temporarily used server-port 25566 / RCON 25576, and the production jars in `run/mods` were moved aside during testing — both restored afterwards):
+
+| Script | Result | Coverage |
+| --- | --- | --- |
+| `tick_control.exfp` | **PASS 28/28** | `tick freeze` (0 movement in 10 ticks) → `tick step 5` (0.32 blocks) → `tick rate 10/20` → `tick sprint` 200 ticks → `wait 100 fast` (restores sprint) → `tick stop` |
+| `action_pack.exfp` | **PASS 52/52** | `drop all/offhand/slot:9 all`; `key attack continuous` (events `attack_entity`/`hurt`) + `stop`; `key use once` / `key use interval 4` on a lever (`use_block`); no events after `stop`; `mine` → `block_break`; chat echo |
+| `control_flow.exfp` | **PASS 21/21** | runtime `loop` + `break/continue`, `while`, `if/elif/else` (incl. `} elif {`), `not`, `include flow_helper.exfp`, `fork mover { }` + `join`, nested `fork/join` |
+| `events_packets.exfp` | **PASS 62/62** | `/title`, `/playsound`, `/bossbar`, chest screen, gamemode change → `assert title/subtitle/actionbar/sound/bossbar/screen/packet`; `pickup`/`chat`/`join`/`leave`/`block_place` events; `spawn ... in the_nether in creative facing ...` |
+| `p1_asserts.exfp` | **PASS 101/101** | `assert blockstate` (oak stairs `facing=east half=bottom`), `assert blocktag` (`#minecraft:mineable/pickaxe`), `assert redstone` (`= 15` / `west = 15` / `= 0` after removal), `assert item` (`count/exists/notexists near`), `assert containerempty/containercontains/container`, `assert entity` (`count/health/holding` incl. `offhand:minecraft:air`/`nbt Health/NoAI`/`inventory` via villager `Inventory` NBT/`touching` box intersection), player `assert effect/attribute/score/advancement`, `capture inv` (deterministic JSON + `contains`), `capture effect:/effectamp:/attr:/score:/adv:`, `capture mspt/tps`, `assert mspt` |
+| `p1_fixtures.exfp` | **PASS 119/119** | `fixture save tpl1` (chest contents + stairs state) → damage then `fixture paste` in place → `fixture paste at 0 203 0` → `fixture box` (barrier shell + glass), `fixture clearitems`, `fixture playerstate save ps0` → move/clear inventory/clear effect/switch to survival → `restore ps0` (pos 2.5,200,2.5 + 6 diamonds + speed + creative) → `snapshot save/same/diff 1/diff 2/restore/same/clear` → `trigger randomtick` (sugar cane age 0→1→2→7 deterministically in one script tick) → `trigger tiletick` (redstone torch `lit=false`→`true`) → `trigger blockevent` (chest open/close → `ClientboundBlockEventPacket` ≥1/≥2) → `trigger update` (state/light/block) → `trigger removeentity` |
+| `p1_navigation.exfp` | **PASS 76/76** | `goto` flat (1.5,200,1.5 → 5.5,200,5.5, 28 ticks) → jump onto stone at (5,200,4) (7 ticks, real server-side `setJumping`) → walk/drop back to (3.5,200,4.5) (9 ticks) → `follow` a sheep within 1.2 blocks → `collect minecraft:diamond` (pathfind + auto pickup, `assert inv` + `assert item notexists`) → `lookat entity ... eyes` (yaw≈-76, pitch≈+5 range asserts) → `capture raycast` hits `minecraft:stone@4,199,2/up` + `raycast` action; separately verified via a fork script that `stop` cancels navigation with CANCELLED (`STOPPED`) |
+
+Also re-ran `demo.exfp` (25), `gui_advanced.exfp` (22), `net_fault.exfp` (23), `ci/pass_demo.exfp` (2) and `efp selftest` (40/0) — all passed; `/efp trigger` and `/efp snapshot save|list|clear` were smoke-tested via RCON.
 
 ---
 
@@ -54,18 +86,30 @@ Expected: `STATE: COMPLETED successes=39 failures=0` in `run/exfakeplayer/script
 All commands require permission level 2. Fake-player names are tab-completed.
 
 ```
-/efp spawn <name> [x y z]            spawn at position (default: command source position)
+/efp spawn <name> [x y z | at x y z] [facing yaw [pitch]] [in <gamemode|dimension>]
 /efp remove <name> | list | info <name> | pos <name>
 /efp diag <name>                     runtime diagnostics (tick/entity tracking/game mode counters)
 /efp menu <name> | recipecheck <name>
 
+/efp tick [freeze|unfreeze|step <n>|rate <tps>|sprint|unsprint|stop|status]   time control (Mixin, 1.20.1 has no /tick)
+/efp events [list [<type>] | clear | <type>]    inspect / clear the server event log
+/efp trigger randomtick <x y z> [times] | tiletick <x y z> <blockId|auto> [delay]
+            | blockevent <x y z> <blockId|auto> <eventId> <eventParam>
+            | update <x y z> [block|state|light] | removeentity <selector>
+                                     deterministic world triggers: random tick / scheduled block tick / block event / updates / discard non-player entities
+/efp snapshot save <name> <from> <to> | list | clear <name>
+                                     block-state + block-entity NBT snapshot (in memory, cleared on restart; max 262144 blocks)
+
 /efp key <name> <tap|press|hold|down|up> <key> [times] [interval]
     keys: forward/back/left/right/jump/sneak/sprint/attack/use/drop/drop_all/swap_offhand/swing
+/efp key <name> <key> <once|continuous|interval <ticks>>    ActionPack style (e.g. attack continuous / use interval 5)
+/efp stop <name>                     stop all continuous actions, held keys, interval tasks, mining and item use
 /efp look <name> <yaw> <pitch> | lookat <name> <x y z> | move <name> <x y z>
 /efp mine <name> [x y z]             full breaking flow (crosshair target when omitted)
 /efp use <name> [holdTicks] | useon <name> <x y z> [face]
 /efp attack|interact <name> [entity] | interactat <name> [entity] [rx ry rz]
-/efp slot <name> <0-8> | drop <name> [all] | swap|swing <name>
+/efp jump <name>
+/efp slot <name> <0-8> | drop <name> [mainhand|offhand|slot:<0-40>] [all] | swap|swing <name>
 /efp chat <name> <message...> | cmd <name> <command...>
 
 /efp openmenu <name> <inventory|crafting> | openblock <name> <pos>
@@ -200,7 +244,7 @@ demo_bot key hold forward 10
 
 # variables & expressions
 set acc 0
-loop 3 as i {
+loop 3 as i {                      # runtime loop, supports break/continue
     calc acc ${acc} + 2
     demo_bot chat iter ${i}
 }
@@ -209,6 +253,83 @@ capture px demo_bot x
 capture pz demo_bot z
 demo_bot assert pos ${px} 200 ${pz} 0.5
 
+# control flow & concurrency
+if var acc > 4 {
+    demo_bot say big
+} elif var acc = 6 {
+    demo_bot say six
+} else {
+    demo_bot say small
+}
+set i 0
+while var i < 3 {
+    calc i ${i} + 1
+}
+include helper.exfp                # expanded at parse time (same scripts dir)
+fork worker {                      # concurrent branch: independent runner from the next tick
+    wait 10
+    demo_bot key down forward
+}
+join worker timeout 100            # waits for the branch; a failed branch fails the main script
+
+# tick control
+tick freeze
+tick step 5
+tick unfreeze
+wait 100 fast                      # sprint through 100 ticks, then restore the previous sprint state
+tick stop                          # reset (running, 20 TPS, no freeze/sprint)
+
+# events & packet assertions
+clearevents
+waituntil event pickup count >= 1 timeout 60
+assert event hurt count >= 1 contains demo_bot
+demo_bot assert title Victory!
+demo_bot assert sound ui.button.click
+demo_bot assert packet ClientboundGameEventPacket count >= 1
+capture evn event attack_entity count
+capture ttl demo_bot title
+
+# P1: GameTest-style asserts / captures / fixtures / triggers / snapshots / navigation
+assert blockstate 4 200 4 facing=east half=bottom
+assert blocktag 5 200 5 minecraft:mineable/pickaxe
+assert redstone 2 200 4 west = 15
+assert item minecraft:diamond count = 3 near 4.5 200 4.5 3
+assert containerempty 4 200 2
+assert containercontains 4 200 2 minecraft:apple count = 5
+assert entity @e[tag=boss,limit=1] holding minecraft:iron_sword
+assert entity @e[tag=boss,limit=1] nbt Health >= 8
+assert entity @e[tag=boss,limit=1] touching 5 200 2
+demo_bot assert effect minecraft:speed amp = 1 duration >= 100
+demo_bot assert attribute minecraft:generic.movement_speed > 0.05
+demo_bot assert score efp_test = 42
+demo_bot assert advancement minecraft:story/root
+assert mspt < 500
+capture inv0 demo_bot inv                  # {"selected":0,"slots":{"0":"minecraft:apple x5"}}
+assert var inv0 contains minecraft:apple x5
+capture rc raycast 4.5 201.5 2.5 4.5 198.5 2.5
+assert var rc minecraft:stone@4,199,2/up
+capture ms mspt
+capture tp tps
+demo_bot fixture save tpl1 4 200 4 5 200 5  # region template (blocks + block-entity NBT)
+demo_bot fixture paste tpl1 at 0 203 0
+demo_bot fixture box 3 203 3 5 205 5          # hollow barrier shell (optional blockId)
+demo_bot fixture clearitems 32
+demo_bot fixture playerstate save ps0
+demo_bot fixture playerstate restore ps0
+snapshot save snap1 0 203 0 1 203 1
+demo_bot assert snapshot snap1 diff 1
+snapshot clear snap1
+demo_bot trigger randomtick 6 201 6 5        # run 5 block random ticks now
+demo_bot trigger tiletick 5 200 1 auto 0     # schedule a block tick (delay ticks)
+demo_bot trigger blockevent 4 200 2 auto 1 1 # block event (e.g. chest open/close)
+demo_bot trigger update 4 200 2 light
+demo_bot trigger removeentity @e[tag=trash]
+demo_bot goto 5.5 200 5.5 tol 0.6 timeout 160
+demo_bot follow @e[tag=pet,limit=1] 1.2 timeout 120
+demo_bot collect minecraft:diamond 8 timeout 120
+demo_bot lookat entity @e[tag=pet,limit=1] eyes
+demo_bot raycast 4.5 201.5 2.5 4.5 198.5 2.5
+
 # conditional wait (polls every tick, default 600t timeout)
 demo_bot waituntil pos 10 64 10 1.0 timeout 200
 waituntil block 10 63 5 minecraft:stone timeout 100
@@ -216,20 +337,41 @@ log tick=${tick} rand=${rand:1:100}
 ```
 
 Statements:
-- Global: `spawn <name> [at x y z]`, `despawn`, `wait`, `say`, `log`, `stop`, `server <cmd>`, `require mod <modId>`, `assert block <x y z> <id>`, `assert var <name> <expected>` / `assert var <name> <op> <value>`
+- Global: `spawn <name> [at x y z] [facing yaw [pitch]] [in <gamemode|dimension>]`, `despawn`, `wait <ticks> [fast]`, `say`, `log`, `stop`, `server <cmd>`, `require mod <modId>`, `tick <freeze|unfreeze|step <n>|rate <tps>|sprint|unsprint|stop|status>`, `clearevents` (or `events clear`), `trigger <randomtick|tiletick|blockevent|update|removeentity> ...`, `snapshot save <name> <x1 y1 z1> <x2 y2 z2> | snapshot clear <name> | snapshot list`, `assert block <x y z> <id>`, `assert var <name> <expected>` / `assert var <name> <op> <value>` / `assert var <name> contains <text...>`
   - `require mod <modId>`: if the mod is absent the run finishes as `SKIPPED` (CI treats it as skipped, not failed)
+  - `wait <ticks> fast`: enables sprint until N ticks elapsed, then restores the previous sprint state (also restored when the script ends/stops)
+  - `trigger` and `snapshot` are global statements; `bot trigger ...` is also accepted (runs in that bot's level)
+- Control flow & concurrency (compiled to jump instructions; `} elif {` / `} else {` on one line is supported)
+  - `if <cond> { } elif <cond> { } else { }`, `while <cond> { }`, `loop <count> [as <var>] { }` (runtime counter loop; count may be a `${var}`)
+  - `break` / `continue` inside loops; more than 200000 backward jumps is treated as an infinite loop and fails
+  - `include <file>`: expands another script from the scripts dir at parse time (max depth 8, circular include is an error)
+  - `fork <label> { ... }` starts a concurrent branch (own runId/result files/pc, a snapshot copy of the parent's variables — branch variable changes do not flow back; the world and fake players are shared); `join <label> [timeout <ticks>]` waits (default 600 ticks): only `COMPLETED` without failures passes, otherwise the main script fails; branches left unjoined are stopped when the main script finishes
+  - Conditions use the `waituntil` grammar (`var`/`block`/`blocknbt`/`entity`/`container`/`event` or `<player> <assert condition>`) and support a leading `not`
 - Variables: `set`, `calc` (arithmetic `+ - * / %`, parentheses), `capture <var> <player> <field>`
-  - capture fields: `x/y/z/yaw/pitch/health/food/xp/selectedslot/vehicle`, `slot:<item>`, `count:<item>`, `state:<snapshotKey>`, `pd:<persistentDataKey>`, `cap:<capabilityNameContains>.<field>` (getter first)
+  - capture fields: `x/y/z/yaw/pitch/health/food/xp/selectedslot/vehicle/dimension/gamemode`, `slot:<item>`, `count:<item>`, `state:<snapshotKey>`, `pd:<persistentDataKey>`, `cap:<capabilityNameContains>.<field>` (getter first)
+    - P1 player fields: `inv` (deterministic compact JSON, e.g. `{"selected":0,"slots":{"0":"minecraft:apple x5"}}`), `effect:<effectId>` (remaining ticks), `effectamp:<effectId>` (-1 when absent), `attr:<attributeId>` (current value), `score:<objective>`, `adv:<advancementId>` (`1`/`0`)
+    - server captures: `capture <var> mspt` (average over last 100 ticks), `capture <var> tps` (estimated from MSPT), `capture <var> raycast <x1 y1 z1> <x2 y2 z2> [collider|outline|visual] [none|source_only|any|water]` (`blockId@x,y,z/face` or `miss`)
+    - client packet semantics: `title`, `subtitle`, `actionbar`, `screen` (menu registry id, e.g. `minecraft:generic_9x3`), `lastsound`, `lastparticle`, `lastbossbar`, `bossbar` (current boss bar names, comma separated), `pkt:<PacketSimpleName>` (received count since spawn or `packets clear`)
+  - capture events: `capture <var> event <type> count`, `capture <var> event <type> last [summary|tick|<data field>]`
   - substitution: `${name}` (undefined fails the script), `${tick}`, `${rand:min:max}`
-- World observation (no `/data get` needed):
-  - `capture <var> e:<selector> health|alive|type|name|x|y|z|effect:<effectId>|effectamp:<effectId>` — vanilla target selectors like `@e[tag=boss,limit=1]`; `effect:` returns remaining ticks (0 if absent), `effectamp:` the amplifier (-1 if absent)
+- World/event observation (no `/data get` needed):
+  - `capture <var> e:<selector> health|alive|type|name|x|y|z|nbt <nbtPath>|effect:<effectId>|effectamp:<effectId>` — vanilla target selectors like `@e[tag=boss,limit=1]`; `effect:` returns remaining ticks (0 if absent), `effectamp:` the amplifier (-1 if absent); `nbt <path>` reads the `saveWithoutId` entity tag (numeric/`contains` compare rules like `assert blocknbt`)
   - `capture <var> block <x> <y> <z> <nbtPath>` — block-entity NBT including `ForgeData`, dot keys and `[n]` list indices, e.g. `ForgeData.craftSuccess`, `Items[0].id`
   - `capture <var> container <x> <y> <z> <slot>` — item id in a container slot (`minecraft:air` when empty)
-  - `assert entity <selector> exists|notexists|health <op> <v>|effect <effectId> <op> <ticks>` — failure messages always print the actual value
+  - `assert entity <selector> exists|notexists|count <op> <n>|health <op> <v>|effect <effectId> <op> <ticks>|holding <itemId|offhand:<itemId>>|inventory <itemId> [minCount]|nbt <nbtPath> [<op>] <value>|touching <x> <y> <z>` — failure messages always print the actual value; `inventory` supports players and `InventoryCarrier` (villagers etc.); `touching` tests entity AABB vs block collision shape
+  - `assert blockstate <x> <y> <z> <prop=value> [prop=value ...]` — validates block-state properties (failures list available properties/values)
+  - `assert blocktag <x> <y> <z> <blockTagId>` — block tag membership (e.g. `minecraft:mineable/pickaxe`)
+  - `assert redstone <x> <y> <z> [<direction>] <op> <power>` — best neighbor signal (`getBestNeighborSignal`) without a direction; with a direction the signal that neighbor emits into this position (`getSignal(pos.relative(dir), dir)`)
+  - `assert item <itemId|*> count <op> <n> [near <x> <y> <z> [radius]]` / `assert item <itemId|*> exists|notexists [near ...]` — total item count on item entities (whole level by default, `near` radius defaults to 8)
+  - `assert containerempty <x> <y> <z>` / `assert containercontains <x> <y> <z> <itemId> [count <op> <n>]` (default `count >= 1`, summed across slots)
+  - `assert snapshot <name> [same|diff <n>]` — compares against `snapshot save` (block states + block-entity NBT per position, reports up to 8 diff samples)
+  - `assert mspt <op> <value>` — average MSPT over the last 100 ticks
   - `assert blocknbt <x> <y> <z> <nbtPath> [<op>] <value>` — numeric compare when both sides parse as numbers, else `= == != contains`
   - `assert container <x> <y> <z> <slot> <itemId|empty>`
+  - `assert event <type> [count <op> <n>] [contains <text...>]` — default count >= 1; `contains` must be last (substring match on event summaries); also usable in `waituntil event ...`
+  - Note: world/server-only assertions (`item`/`container`/`containerempty`/`containercontains`/`blockstate`/`blocktag`/`redstone`/`snapshot`/`mspt`/`entity`/`event`/`blocknbt`/`var`) work both as top-level `assert ...` and prefixed with `<bot> assert ...`
   - `assert render [player] <view> <baseline> <threshold>` — off-screen view render + baseline diff (see "Visual regression"); a missing baseline is recorded automatically
-- Loops: `loop <count> [as <var>] { ... }`
+  - Event types (counted since the last `clearevents`, last 1024 entries kept in a ring buffer): `join`, `leave`, `respawn`, `dimension`, `hurt`, `death`, `block_break`, `block_place`, `use_block`, `use_item`, `interact_entity`, `interact_entity_at`, `attack_entity`, `pickup`, `container_open`, `container_close`, `chat`, `advancement`, `trade`, `sleep`
 - Test-state control (player actions, no manual `/data` or cooldown waits):
   - `useair [times]` — always sends `ServerboundUseItemPacket` (no block/entity raycast), guaranteed in-air right click
   - `sneak <on|off|toggle>` — explicit sneak via real `PRESS/RELEASE_SHIFT_KEY` packets
@@ -240,6 +382,10 @@ Statements:
   - `fixture platform <radius>` — stone platform under the bot (clears 3 blocks above it)
   - `fixture arena [radius]` — clear weather/time, difficulty NORMAL, `doMobSpawning/doDaylightCycle/doWeatherCycle=false`, plus an isolated platform (default radius 8)
   - `fixture player` — reset inventory/effects/cooldowns/persistent data/health and teleport back to spawn
+  - `fixture save <name> <x1 y1 z1> <x2 y2 z2>` / `fixture paste <name> [at <x y z>]` — save/paste a region template (block states + block-entity NBT; min corner aligned; original position by default; max 262144 blocks; memory only, cleared on restart)
+  - `fixture box <x1 y1 z1> <x2 y2 z2> [blockId]` — hollow cuboid shell (defaults to `minecraft:barrier`)
+  - `fixture clearitems [radius]` — discard item entities around the bot (default 16, range 1-128)
+  - `fixture playerstate save|restore <name>` — save/restore the bot's full player NBT (position/rotation/inventory/effects/health/xp/gamemode); restore explicitly applies `playerGameType` and re-sends selected slot / menu sync
   - `cleanup entities tag:<tag> | type:<entityId> | @e[...]` — discard matching entities (players are skipped)
   - `cleanup blocks <x1> <y1> <z1> <x2> <y2> <z2>` — fill the region with air (max 32768 blocks)
   - `random seed <long>` / `random next <double>` — test-only control of `ServerLevel.random`
@@ -249,12 +395,17 @@ Statements:
     client packet delay, jitter and same-tick reordering (clientbound); `net clear` flushes pending
   - `disconnect` / `reconnect` — drop the fake player's connection, or disconnect + re-login with the
     same UUID/position/game mode to verify playerdata, container and capability resync
-- Conditional wait: `waituntil <player> <condition...> [timeout <ticks>]`, `waituntil block|blocknbt|entity|container|var <condition...> [timeout]`, or `<player> waituntil <condition...>`
-- Player assertions: `assert alive|dead|held <item>|inv <item> [count]|slot <i> <item>|menuslot <i> <item>|cursor <empty|itemId>|menu <name>|health <op> <v>|pos <x y z> [tol]|block <x y z> <id>|cap <name>|riding [type]|notriding|chat <text...>`
+- Conditional wait: `waituntil <player> <condition...> [timeout <ticks>]`, `waituntil block|blocknbt|entity|container|var|event <condition...> [timeout]`, or `<player> waituntil <condition...>`
+- Variable assertions: `assert var <name> <expected>` / `assert var <name> <op> <value>` (`> >= < <= = == != <>`), `assert var <name> contains <text...>` (substring match, tokens joined with spaces)
+- Player (`<name> <action ...>`): same actions as the commands, plus:
+  - ActionPack: `key <key> once|continuous|interval <ticks>`, `stop` (also cancels an active navigation), `drop [mainhand|offhand|slot:<0-40>] [all]`, `jump`, `wakeup`, `packets clear|status`
+  - P1 navigation & raycast: `goto <x y z> [tol <d>] [timeout <ticks>]`, `follow <selector> [distance] [timeout <ticks>]`, `collect <itemId|nearest|any|*> [radius] [timeout <ticks>]`, `lookat entity <selector> [eyes|feet|closest]`, `trigger <...>`, `raycast <x1 y1 z1> <x2 y2 z2> [collider|outline|visual] [none|source_only|any|water]`
+  - Player assertions: `assert alive|dead|held <item>|inv <item> [count]|slot <i> <item>|menuslot <i> <item>|cursor <empty|itemId>|menu <name>|health <op> <v>|pos <x y z> [tol]|block <x y z> <id>|cap <name>|riding [type]|notriding|chat <text...>|effect <effectId> [amp <op> <n>] [duration <op> <n>]|attribute <attributeId> <op> <value>|score <objective> <op> <value>|advancement <advancementId>`
+  - Client packet assertions: `assert title|subtitle|actionbar <text...>`, `assert screen <idContains>`, `assert sound <idContains> [count <op> <n>]`, `assert particle <idContains> [count <op> <n>]`, `assert bossbar <nameContains>`, `assert packet <PacketSimpleName> [count <op> <n>]`
 - Render actions (client must be online): `render [target] [views|obj] [size] [front,left,...]`
 - Fail policy: stop at first failure by default; `/efp script run <file> continue` to keep going.
 
-Examples: `examples/demo.exfp`, `examples/gui_advanced.exfp` (drag / cursor drop / interactAt), `examples/wait_until_demo/`, `examples/render_test.exfp`, `examples/yvanchuxiuzhen/fabao_upgrade.exfp` + `fabao_skills.exfp` (P1-6 regression suite), `examples/yvanchuxiuzhen/fabao_skill_damage.exfp` (entity health/effect asserts), `examples/yvanchuxiuzhen/fabao_skill_p02.exfp` (useair / sneak / cooldown clear / pdset), `examples/yvanchuxiuzhen/lianqi_assert.exfp` (block NBT / container slot asserts + blockdata/containerset), `examples/yvanchuxiuzhen/fixture_smoke.exfp` (fixture/cleanup, idempotent double run), `examples/yvanchuxiuzhen/plugin_demo.exfp` + `examples/plugin-demo/` (test plugin SPI example mod), `examples/ci/` (pass/fail/skip demos for the CI runner), `examples/visual/` (baseline-diff demos), `examples/network/net_fault.exfp` (packet delay/reorder + reconnect sync).
+Examples: `examples/features/` (P0: `tick_control.exfp`, `action_pack.exfp`, `control_flow.exfp` + `flow_helper.exfp`, `events_packets.exfp`; P1: `p1_asserts.exfp`, `p1_fixtures.exfp`, `p1_navigation.exfp`, run via `_test/run_feature_pack.sh`), `examples/demo.exfp`, `examples/gui_advanced.exfp` (drag / cursor drop / interactAt), `examples/wait_until_demo/`, `examples/render_test.exfp`, `examples/yvanchuxiuzhen/fabao_upgrade.exfp` + `fabao_skills.exfp` (P1-6 regression suite), `examples/yvanchuxiuzhen/fabao_skill_damage.exfp` (entity health/effect asserts), `examples/yvanchuxiuzhen/fabao_skill_p02.exfp` (useair / sneak / cooldown clear / pdset), `examples/yvanchuxiuzhen/lianqi_assert.exfp` (block NBT / container slot asserts + blockdata/containerset), `examples/yvanchuxiuzhen/fixture_smoke.exfp` (fixture/cleanup, idempotent double run), `examples/yvanchuxiuzhen/plugin_demo.exfp` + `examples/plugin-demo/` (test plugin SPI example mod), `examples/ci/` (pass/fail/skip demos for the CI runner), `examples/visual/` (baseline-diff demos), `examples/network/net_fault.exfp` (packet delay/reorder + reconnect sync).
 
 ---
 
@@ -387,6 +538,14 @@ Examples: `examples/visual/vis_pass.exfp`, `examples/visual/vis_fail_demo.exfp`.
 7. **Vehicles**: boat position is client-authoritative in vanilla; the framework simulates throttled steering and reports through `ServerboundMoveVehiclePacket`, maintaining the listener's `lastVehicle` tracking fields manually.
 8. **Creative slots**: real `ServerboundSetCreativeModeSlotPacket` (creative mode only), slots 1–45, full SNBT.
 9. **Remote render**: custom `SimpleChannel`; server keeps request/timeout table (20 s), client renders during the render stage and returns file paths.
+10. **Tick control (Mixin)**: `MinecraftServerTickMixin` injects only two points — `tickChildren` HEAD (cancels world/entity/block-entity ticking when frozen with no step budget; `ServerTickEvent`, scripts and commands keep running; `TickControl.beginTick()` at `ServerTickEvent.START` decides whether fake players tick that tick) and `waitUntilNextTick` HEAD (sprint sets `delayedTasksMaxNextTickTime = Long.MAX_VALUE` and pulls `nextTickTime` back to now; custom rate paces a private deadline at `1000/rate` ms and rewrites the two vanilla scheduling fields; leaving sprint/custom rate realigns once). The AP-generated refmap (`official → SRG m_5703_ / m_130012_`) is bundled; both release and dev jars carry `MixinConfigs` in their manifest and the dev runs set `mixin.env.remapRefMap`.
+11. **Event log**: `ServerEventLogger` (`@SubscribeEvent` Forge listeners) records `join/leave/respawn/dimension/hurt/death/block_break/block_place/use_block/use_item/interact_entity/interact_entity_at/attack_entity/pickup/container_open/container_close/chat/advancement/trade/sleep` into `EventLog` (per-server ring buffer of 1024 entries + type counts, cleared by `clearevents`). `PlayerActions.chat` posts `ServerChatEvent` manually before broadcasting (cancellable/rewritable like a real client) and the simulated client captures `ClientboundPlayerChatPacket` / `ClientboundDisguisedChatPacket` into the chat log.
+12. **Client packet semantics**: `SimulatedClient` unpacks bundles, counts every packet type and parses titles/subtitles/actionbar/clear-titles, sounds (registry id), particles (type id), boss bars (via `ClientboundBossEventPacket#dispatch(Handler)`), opened screens (`BuiltInRegistries.MENU` id, e.g. `minecraft:generic_9x3`) and game events into `packetNotes` (last 256) + `latest*` caches; `packets clear` resets counts and caches.
+13. **Script control flow**: `ScriptParser` now compiles lines → AST → flat ops with jump targets: `if/elif/else`, `while`, runtime `loop`, `break/continue` become `JUMP` / `JUMP_IF_FALSE` (conditions are stored in `ScriptOp.cond`, evaluated like `waituntil`, leading `not` supported; >200000 backward jumps fail as an infinite loop); `include` expands at parse time (max depth 8, circular include is an error); `fork <label>` creates an independent `ScriptRunner` via `ScriptManager.startFork` (own runId/results/variable copy, shared branch table for nested forks), `join` polls the branch and propagates failures, and `finish` stops branches still running. A `}` followed by `elif`/`else` on the same line is split during tokenizing.
+14. **ActionPack**: `KeySimulator` adds `once` (use = crosshair `useRaycast`, attack = `attackRaycast`), `continuous` (= `down`; attack repeats every 5 ticks, use holds), `interval <ticks>` (scheduler repeat, first run immediate) and `stopAll` (release keys, cancel hold/press/interval/attack tasks, `abortActiveMine`, `endUse`). `PlayerActions.drop(target, all)` uses the real packet for `mainhand` (Q / Ctrl+Q) and mutates the inventory + `Player#drop` (still firing `PlayerDropItemEvent`) for `offhand` / `slot:N`. `SpawnOptions` parses `at/facing/in` (gamemode or dimension) and stays compatible with the old positional syntax and `~` relative coordinates.
+15. **P1 assertion/observation library**: `ScriptRunner` adds `TRIGGER` / `SNAPSHOT` ops plus server/player assertions (`evalServerAssert` / `evalPlayerAssertStatic`): block states via `Property#getValue` (failures list available properties/values), block tags via `TagKey.create(Registries.BLOCK, ...)` + `BlockState#is`, redstone via `getBestNeighborSignal` / `getSignal(pos.relative(dir), dir)`, item entities counted via `ItemEntity`, containers via `Container`, entity asserts via `EntitySelectorParser(reader, true)` + `CommandSourceStack` (temporarily `withPermission(2)` because fake players have permission 0 and `@e` requires 2) and `saveWithoutId` NBT paths, `touching` via `getCollisionShape().bounds().move(pos)` vs entity AABB; player effect/attribute/score/advancement read `MobEffectInstance`, `AttributeInstance#getValue`, `Scoreboard#getOrCreatePlayerScore`, `PlayerAdvancements#getOrStartProgress(adv).isDone()`. World-only asserts written as `<bot> assert ...` are delegated to the server implementation (`isServerOnlyAssert`). New captures: `inv` (deterministic JSON ordered by container index), `effect:`/`effectamp:`/`attr:`/`score:`/`adv:`, `raycast` (`Level#clip(ClipContext)` with collider/outline/visual + fluid modes), `mspt`/`tps` (average over non-zero `server.tickTimes` samples) and `e:<sel> nbt <path>`.
+16. **Fixtures, deterministic triggers, snapshots**: `RegionTemplates` stores `BlockState[]` + `BlockEntity#saveWithFullMetadata()`; paste does `level.setBlock(pos, state, Block.UPDATE_CLIENTS)` and then `BlockEntity#load` (rewriting x/y/z) so container contents are restored. `SnapshotStore` compares states and BE NBT (`Objects.equals`) per position and reports sample diffs. `FixtureActions` adds `box` (`setBlockAndUpdate` shell), `clearitems`, and `playerstate` (`ServerPlayer#saveWithoutId` / `Entity#load`, then explicit `GameType.byId(tag.getInt("playerGameType"))` + `setGameMode`, re-send `ClientboundSetCarriedItemPacket`, menu `broadcastChanges`). `WorldTriggers` calls `BlockState#randomTick` (re-reading state every iteration), `Level#scheduleTick`, `Level#blockEvent` (processed next tick by `ServerLevel`, which broadcasts `ClientboundBlockEventPacket` when `triggerEvent` returns true), `updateNeighborsAt`/`updateNeighbourForOutputSignal`/`LightEngine#checkBlock`, and `Entity#discard` skipping players. Templates/snapshots/player states live per server in `IdentityHashMap`s and are cleared on `ServerStoppedEvent`.
+17. **Server-side navigation**: `Navigation` runs 4-direction A* on feet block cells (standable = feet+head passable and not fluid/fire/cactus/powder snow, floor has a full collision shape with `maxY ≥ 1` and is not magma/campfire/etc.; flat cost 1, step-up cost 2, drop 1–3 cost 1+0.5×drop; max 8000 expansions, ±6 Y window). Each tick `tickNavigation` runs after `keys.tickPre()` and before `ServerPlayer#doTick()`, writing `zza=1`, target yaw (`yHeadRot`/`yBodyRot` too) and `setJumping(true)` when the waypoint is above the feet or the bot is stuck for 20 ticks on flat ground (the server-side `LivingEntity#aiStep` calls `jumpFromGround` when `jumping && onGround`); a waypoint is reached within 0.35 blocks horizontally and |dy| ≤ 0.85. Stuck 80 ticks / timeout / no path fails; `follow` replans every 10 ticks, `collect` waits in place within 1.15 blocks for pickup (40-tick timeout), and `stop` cancels with a CANCELLED completion while player removal/server stop cancels silently.
 
 ---
 
@@ -404,6 +563,12 @@ Framework extras used there: `capture cap:...`, `capture pd:...`, `assert chat`,
 
 ## Limitations
 
+- Tick control is implemented by mixing into `MinecraftServer`: `tick freeze` only cancels `tickChildren` (world/entities/block entities/player list stop ticking; chunk I/O and command threads keep working) while `ServerTickEvent`, scripts and fake-player move packets still advance; `tick step <n>` only works while frozen; `tick rate` has a 1 ms floor (actual precision depends on OS sleep granularity). Tick state is shared across scripts on the server and is not auto-reset when a script ends (`wait N fast` restores the previous sprint state); pair with `tick stop`.
+- `fork` branches inherit a snapshot of the parent's variables at fork time — variable changes inside a branch do not flow back (communicate through world state, the event log or `capture`); `join` defaults to a 600-tick timeout; branches still running when the main script ends/fails are stopped; each branch writes its own result files (`<parentRunId>~<label>_<n>.json/.log`).
+- The event log is shared across scripts until the next `clearevents`; only the last 1024 entries are retained (type counts are unaffected). In `assert event <type> contains <text...>` the `contains` clause must be last (any following `count` is treated as text).
+- Semantic packet notes (title/sound/particle/bossbar/screen/game_event) keep the last 256 entries; per-type counts (`assert packet`, `pkt:`) accumulate until `packets clear` or a new spawn; `screen` is the `MenuType` registry id (9x3 containers such as chest/barrel/hopper are `minecraft:generic_9x3`).
+- Right-clicking an interactive block such as a chest with `useon` while not sneaking opens the container instead of placing a block (vanilla behavior); sneak first or use a plain block to test placement.
+- Do not drop production mod jars built against old mappings (e.g. `yvanchuxiuzhen-1.1.0.jar`) into this project's official-mapped dev run dir — their remapped mixins fail with `MixinApplyError`; use the mod's own dev run dir or a dev jar instead.
 - Render export requires a client in-game; server-only environments can still dump.
 - Offline servers show default skins (no Mojang texture properties).
 - `chat` uses the server broadcast path, skipping 1.20.1 secure-chat signature checks.
@@ -411,6 +576,11 @@ Framework extras used there: `capture cap:...`, `capture pd:...`, `assert chat`,
 - Boat driving is a simplified client-side physics model (server validates collisions/landing); minecarts follow server physics.
 - `creative set` uses InventoryMenu slot numbers (1–45) while script `assert slot <i>` uses inventory indices (hotbar 0–8, main 9–35, armor 36–39, offhand 40).
 - `Connection.channel` injection uses reflection in the dev environment and an AccessTransformer declaration for production jars.
+- Navigation pathfinding assumes full-block terrain: water/lava/fire/cactus/powder snow/magma/campfires are impassable; it does not know slabs/stairs/doors/fences/ladders/boats (the bot fails after 80 stuck ticks). One navigation task per bot at a time (call `stop` or wait before another `goto/follow/collect`); it overwrites `zza/yaw/jumping` every tick and thus conflicts with `key` movement input from the same or forked script; `collect` fails after 40 ticks if the item still has a pickup delay.
+- `fixture save/paste` templates, `snapshot` snapshots and `fixture playerstate` states are in memory only (per server instance, cleared on restart); a region is limited to 262144 blocks (64³); snapshot comparison uses full block-entity NBT (`saveWithFullMetadata`), so changing containers/hoppers show up as diffs.
+- `fixture playerstate restore` loads player NBT via `Entity#load` and explicitly applies the saved game mode (vanilla only reads `playerGameType` during `PlayerList` login); it does not restore a menu the client had open (it re-sends the selected slot and broadcasts menu contents) and does not reset capability/cooldown caches.
+- `trigger randomtick` invokes `BlockState#randomTick` directly (ignores the `randomTickSpeed` gamerule); `trigger blockevent` requires the block event to be processed by `ServerLevel` on the next tick while the block is still the same; `trigger tiletick` only schedules a block tick; `trigger removeentity` discards directly without death/drop handling.
+- Fake players default to permission level 0: selector-based resolution (`follow`, `lookat entity`, `cleanup entities @e[...]`) temporarily raises the command source to `withPermission(2)` before `findEntities` without changing the bot's actual OP state.
 
 ---
 
@@ -418,19 +588,23 @@ Framework extras used there: `capture cap:...`, `capture pd:...`, `assert chat`,
 
 ```
 src/main/java/com/lisheng/exfakeplayer/
-├─ ExFakePlayerMod.java        mod entry (commands/tick/lifecycle)
+├─ ExFakePlayerMod.java        mod entry (commands/tick/lifecycle/events/plugins)
 ├─ api/                        public API (spawn/get/execute/ActionResult/events)
 │  └─ test/                    test plugin SPI (ExFakePlayerTestPlugin/TestExtensions/TestContext/event)
-├─ command/                    /efp command tree
+├─ command/                    /efp command tree (incl. tick/events/stop/spawn options)
+├─ mixin/MinecraftServerTickMixin   tick control mixin (tickChildren cancel + waitUntilNextTick scheduling)
 ├─ server/                     manager, controller, simulated client, diagnostics
-│  ├─ action/                  keys, actions, mining, GUI, vehicles, fixtures, scheduler, dispatcher
+│  ├─ tick/TickControl         tick state machine + command/script entry (freeze/step/rate/sprint/stop/status)
+│  ├─ event/                   EventLog + ServerEventLogger (Forge event listeners)
+│  ├─ action/                  keys (ActionPack), actions, mining, GUI, vehicles, fixtures (templates/box/playerstate), scheduler, dispatcher, SpawnOptions, WorldTriggers, Navigation
 │  ├─ dump/                    NBT/reflection/capability/memory dumping
 │  ├─ integration/             optional mod integrations (FabaoIntegration/FabaoTestPlugin)
 │  ├─ plugin/                  test plugin registry (ServiceLoader + Forge event)
-│  └─ script/                  DSL parser/runner/manager
+│  └─ script/                  DSL parser (AST/jumps/include/fork)/runner/manager, SnapshotStore
 └─ client/                     client commands, off-screen 5-view renderer, OBJ exporter
-examples/                      demo scripts + yvanchuxiuzhen integration + plugin-demo mod
-_test/                         RCON test harness
+src/main/resources/exfakeplayer.mixins.json   mixin config (MinecraftServerTickMixin)
+examples/                      demo scripts + features/ (P0+P1 regression) + yvanchuxiuzhen integration + plugin-demo mod
+_test/                         RCON test harness (rcon.cjs / run_suite.cjs / run_selftest.sh / run_feature_pack.sh)
 ```
 
 ## License
