@@ -1,0 +1,87 @@
+// ============================================================================
+// Ex Fake Player · Minecraft 26.3 / Fabric (Loom 1.17.21 · Loader 0.19.5 · Fabric API 0.161.0+26.3)
+// ============================================================================
+plugins {
+    id 'net.fabricmc.fabric-loom' version "${loom_version}"
+    id 'maven-publish'
+}
+
+group = "com.lisheng.exfakeplayer"
+version = "26.3-0.1.0"
+
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraft_version}"
+    // 26.1 起 Minecraft 不再混淆（Mojang 官方类名直接可用），因此没有 mappings 声明
+    implementation "net.fabricmc:fabric-loader:${loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+}
+
+loom {
+    // 客户端代码放 src/client/java，专用服务端不会加载（防止 NoClassDefFoundError）
+    splitEnvironmentSourceSets()
+
+    mods {
+        "exfakeplayer" {
+            sourceSet sourceSets.main
+            sourceSet sourceSets.client
+        }
+    }
+
+    runs {
+        server {
+            server()
+            runDir "run"
+        }
+        client {
+            client()
+            runDir "runClient"
+            // 客户端自动化（与 1.21.1 版一致）：
+            //   EFP_CLIENT_TEST_PLAYER=<假玩家名>  -> 自动连接并渲染导出后退出（CI 用）
+            //   EFP_CLIENT_AUTOJOIN=1             -> 自动连接服务器但不自动渲染
+            //   EFP_CLIENT_TARGET=host:port       -> 目标服务器（默认 127.0.0.1:25565）
+            def clientTestPlayer = System.getenv('EFP_CLIENT_TEST_PLAYER')
+            def autoJoin = System.getenv('EFP_CLIENT_AUTOJOIN')
+            def clientTarget = System.getenv('EFP_CLIENT_TARGET') ?: '127.0.0.1:25565'
+            if (clientTestPlayer != null && !clientTestPlayer.isBlank()) {
+                property 'exfakeplayer.clienttest.player', clientTestPlayer
+                property 'exfakeplayer.clienttest.exit', 'true'
+                property 'exfakeplayer.clienttest.autoconnect', clientTarget
+            } else if (autoJoin != null && !autoJoin.isBlank()) {
+                property 'exfakeplayer.clienttest.autoconnect', clientTarget
+            }
+        }
+    }
+}
+
+processResources {
+    filesMatching('fabric.mod.json') {
+        expand "version": project.version
+    }
+}
+
+// 源码含大量中文注释，Windows 默认 GBK 读 UTF-8 会报"非法字符"
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.compilerArgs += ['-Xmaxerrs', '10000', '-Xmaxwarns', '1000']
+}
+
+// 26.x 工具链：目标 Java 25（toolchain 而不是 sourceCompatibility）
+java {
+    withSourcesJar()
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(25)
+    }
+}
+
+jar {
+    manifest {
+        attributes([
+            'Specification-Title'     : 'exfakeplayer',
+            'Specification-Vendor'    : 'lisheng',
+            'Specification-Version'   : '1',
+            'Implementation-Title'    : project.name,
+            'Implementation-Version'  : project.version,
+            'Implementation-Vendor'   : 'lisheng'
+        ])
+    }
+}

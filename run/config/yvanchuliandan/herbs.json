@@ -1,0 +1,453 @@
+{
+  "caoyao_01": {
+    "display": "一级草药灵寰草",
+    "level": 1,
+    "yaoxing": "回春",
+    "yaoxing_time": 600,
+    "fuyaoxing": "浑身乏力",
+    "fuyaoxing_time": 600,
+    "shuoming": "缓慢恢复血量",
+    "__version": "unknown"
+  },
+  "caoyao_02": {
+    "display": "§2二级草药芷芳花",
+    "level": 2,
+    "yaoxing": "金还",
+    "yaoxing_time": 600,
+    "fuyaoxing": "饥肠辘辘",
+    "fuyaoxing_time": 600,
+    "shuoming": "一定时间增加血量上限",
+    "__version": "unknown"
+  },
+  "caoyao_03": {
+    "display": "一级草药云泽芝",
+    "level": 1,
+    "yaoxing": "复灵",
+    "yaoxing_time": 600,
+    "fuyaoxing": "工作疲劳",
+    "fuyaoxing_time": 600,
+    "shuoming": "缓慢恢复灵力",
+    "__version": "unknown"
+  },
+  "caoyao_04": {
+    "display": "§2二级草药赤精芝",
+    "level": 2,
+    "yaoxing": "御灵",
+    "yaoxing_time": 600,
+    "fuyaoxing": "动作缓慢",
+    "fuyaoxing_time": 600,
+    "shuoming": "一定时间增加灵力上限",
+    "__version": "unknown"
+  },
+  "caoyao_05": {
+    "display": "§2二级草药冬木花",
+    "level": 2,
+    "yaoxing": "提气",
+    "yaoxing_time": 1200,
+    "fuyaoxing": "饥肠辘辘",
+    "fuyaoxing_time": 600,
+    "shuoming": "一定时间获得急迫",
+    "__version": "unknown"
+  },
+  "caoyao_06": {
+    "display": "§b三级草药红榴果",
+    "level": 3,
+    "yaoxing": "辟谷",
+    "yaoxing_time": 1200,
+    "fuyaoxing": "动作缓慢",
+    "fuyaoxing_time": 600,
+    "shuoming": "恢复饱食度",
+    "__version": "unknown"
+  },
+  "caoyao_07": {
+    "display": "§b三级草药潋滟草",
+    "level": 3,
+    "yaoxing": "合气",
+    "yaoxing_time": 1200,
+    "fuyaoxing": "浑身乏力",
+    "fuyaoxing_time": 600,
+    "shuoming": "一定时间获得水下呼吸",
+    "__version": "unknown"
+  },
+  "caoyao_08": {
+    "display": "§b三级草药龙须参",
+    "level": 3,
+    "yaoxing": "风行",
+    "yaoxing_time": 1200,
+    "fuyaoxing": "工作疲劳",
+    "fuyaoxing_time": 600,
+    "shuoming": "一定时间获得速度提升",
+    "__version": "unknown"
+  },
+  "caoyao_09": {
+    "display": "§b三级草药咨诿果",
+    "level": 3,
+    "yaoxing": "轻灵",
+    "yaoxing_time": 1200,
+    "fuyaoxing": "工作疲劳",
+    "fuyaoxing_time": 600,
+    "shuoming": "一定时间获得跳跃提升",
+    "__version": "unknown"
+  },
+  "caoyao_10": {
+    "display": "§1四级草药续骨芝",
+    "level": 4,
+    "yaoxing": "还魂",
+    "yaoxing_time": 0,
+    "fuyaoxing": "动作缓慢",
+    "fuyaoxing_time": 600,
+    "shuoming": "瞬间恢复血量",
+    "__version": "unknown"
+  },
+  "caoyao_11": {
+    "display": "§1四级草药灵觉参",
+    "level": 4,
+    "yaoxing": "玄元",
+    "yaoxing_time": 0,
+    "fuyaoxing": "浑身乏力",
+    "fuyaoxing_time": 600,
+    "shuoming": "瞬间恢复灵力",
+    "__version": "unknown"
+  },
+  "caoyao_12": {
+    "display": "§1四级草药目玉参",
+    "level": 4,
+    "yaoxing": "明目",
+    "yaoxing_time": 1200,
+    "fuyaoxing": "运气欠佳",
+    "fuyaoxing_time": 600,
+    "shuoming": "一定时间获得夜视",
+    "__version": "unknown"
+  },
+  "caoyao_13": {
+    "display": "§d五级草药羚角花",
+    "level": 5,
+    "yaoxing": "培元",
+    "yaoxing_time": 300,
+    "fuyaoxing": "灵力损耗",
+    "fuyaoxing_time": 300,
+    "shuoming": "缓慢增加真元",
+    "__version": "unknown"
+  },
+  "caoyao_14": {
+    "display": "§d五级草药金檀叶",
+    "level": 5,
+    "yaoxing": "腾龙",
+    "yaoxing_time": 600,
+    "fuyaoxing": "瘴气入体",
+    "fuyaoxing_time": 600,
+    "shuoming": "一定时间获得力量提升",
+    "__version": "unknown"
+  },
+  "caoyao_15": {
+    "display": "§d五级草药菩提子",
+    "level": 5,
+    "yaoxing": "菩提",
+    "yaoxing_time": 600,
+    "fuyaoxing": "脏器骤停",
+    "fuyaoxing_time": 600,
+    "shuoming": "一定时间获得幸运",
+    "__version": "unknown"
+  },
+  "caoyao_16": {
+    "display": "§d五级草药旖梦花",
+    "level": 5,
+    "yaoxing": "护脉",
+    "yaoxing_time": 600,
+    "fuyaoxing": "工作疲劳",
+    "fuyaoxing_time": 600,
+    "shuoming": "一定时间获得抵抗",
+    "__version": "unknown"
+  },
+  "caoyao_17": {
+    "display": "§d六级草药楠皇参",
+    "level": 6,
+    "yaoxing": "青霜",
+    "yaoxing_time": 600,
+    "fuyaoxing": "食欲不振",
+    "fuyaoxing_time": 600,
+    "shuoming": "一定时间减少雷劫伤害",
+    "__version": "unknown"
+  },
+  "caoyao_18": {
+    "display": "§5六级草药七星草",
+    "level": 6,
+    "yaoxing": "金髓",
+    "yaoxing_time": 1200,
+    "fuyaoxing": "饥肠辘辘",
+    "fuyaoxing_time": 600,
+    "shuoming": "一定时间获得伤害吸收",
+    "__version": "unknown"
+  },
+  "caoyao_19": {
+    "display": "§5六级草药寿木叶",
+    "level": 6,
+    "yaoxing": "混天",
+    "yaoxing_time": 0,
+    "fuyaoxing": "加速衰老",
+    "fuyaoxing_time": 600,
+    "shuoming": "瞬间增加真元",
+    "__version": "unknown"
+  },
+  "caoyao_20": {
+    "display": "§4七级草药暮春花",
+    "level": 7,
+    "yaoxing": "清虚",
+    "yaoxing_time": 0,
+    "fuyaoxing": "运气欠佳",
+    "fuyaoxing_time": 600,
+    "shuoming": "减少下次突破需要的真元",
+    "__version": "unknown"
+  },
+  "caoyao_21": {
+    "display": "§4七级草药金阳芝",
+    "level": 7,
+    "yaoxing": "融灵",
+    "yaoxing_time": 0,
+    "fuyaoxing": "脏器骤停",
+    "fuyaoxing_time": 600,
+    "shuoming": "永久增加灵力恢复速度",
+    "__version": "unknown"
+  },
+  "caoyao_22": {
+    "display": "§e八级草药檀香果",
+    "level": 8,
+    "yaoxing": "金刚",
+    "yaoxing_time": 0,
+    "fuyaoxing": "瘴气入体",
+    "fuyaoxing_time": 600,
+    "shuoming": "永久增加防护积累",
+    "__version": "unknown"
+  },
+  "caoyao_23": {
+    "display": "§e八级草药九曲灵参",
+    "level": 8,
+    "yaoxing": "龙力",
+    "yaoxing_time": 0,
+    "fuyaoxing": "目不能视",
+    "fuyaoxing_time": 600,
+    "shuoming": "永久增加力量积累",
+    "__version": "unknown"
+  },
+  "caoyao_24": {
+    "display": "§6九级草药古香草",
+    "level": 9,
+    "yaoxing": "天神",
+    "yaoxing_time": 0,
+    "fuyaoxing": "食欲不振",
+    "fuyaoxing_time": 600,
+    "shuoming": "永久增加体质积累",
+    "__version": "unknown"
+  },
+  "caoyao_25": {
+    "display": "§6九级草药古色花",
+    "level": 9,
+    "yaoxing": "元阳",
+    "yaoxing_time": 0,
+    "fuyaoxing": "加速衰老",
+    "fuyaoxing_time": 600,
+    "shuoming": "永久增加灵力上限",
+    "__version": "unknown"
+  },
+  "caoyao_26": {
+    "display": "一级草药青木藤",
+    "level": 1,
+    "yaoxing": "聚灵上限",
+    "yaoxing_time": 320,
+    "fuyaoxing": "破防",
+    "fuyaoxing_time": 160,
+    "shuoming": "临时提高灵力上限，防御下降",
+    "__version": "unknown"
+  },
+  "caoyao_27": {
+    "display": "一级草药露华草",
+    "level": 1,
+    "yaoxing": "灵海",
+    "yaoxing_time": 320,
+    "fuyaoxing": "真元流失",
+    "fuyaoxing_time": 160,
+    "shuoming": "按比例提高灵力上限，真元持续流失",
+    "__version": "unknown"
+  },
+  "caoyao_28": {
+    "display": "§2二级草药玉髓花",
+    "level": 2,
+    "yaoxing": "回灵加速",
+    "yaoxing_time": 400,
+    "fuyaoxing": "甲碎",
+    "fuyaoxing_time": 200,
+    "shuoming": "提高回灵速度，防御按比例下降",
+    "__version": "unknown"
+  },
+  "caoyao_29": {
+    "display": "§2二级草药凝霜叶",
+    "level": 2,
+    "yaoxing": "灵泉",
+    "yaoxing_time": 400,
+    "fuyaoxing": "灵力流失",
+    "fuyaoxing_time": 200,
+    "shuoming": "按比例提高回灵速度，灵力持续流失",
+    "__version": "unknown"
+  },
+  "caoyao_30": {
+    "display": "§b三级草药赤霞果",
+    "level": 3,
+    "yaoxing": "金刚护体",
+    "yaoxing_time": 480,
+    "fuyaoxing": "回灵迟滞",
+    "fuyaoxing_time": 240,
+    "shuoming": "提高防御，回灵速度下降",
+    "__version": "unknown"
+  },
+  "caoyao_31": {
+    "display": "§b三级草药幽兰草",
+    "level": 3,
+    "yaoxing": "玄甲",
+    "yaoxing_time": 480,
+    "fuyaoxing": "灵海枯竭",
+    "fuyaoxing_time": 240,
+    "shuoming": "按比例提高防御，灵力上限按比例下降",
+    "__version": "unknown"
+  },
+  "caoyao_32": {
+    "display": "§b三级草药青电藤",
+    "level": 3,
+    "yaoxing": "聚灵上限",
+    "yaoxing_time": 480,
+    "fuyaoxing": "根基流失",
+    "fuyaoxing_time": 240,
+    "shuoming": "提高灵力上限，根基持续流失",
+    "__version": "unknown"
+  },
+  "caoyao_33": {
+    "display": "§1四级草药寒髓花",
+    "level": 4,
+    "yaoxing": "灵海",
+    "yaoxing_time": 560,
+    "fuyaoxing": "破防",
+    "fuyaoxing_time": 280,
+    "shuoming": "按比例提高灵力上限，防御下降",
+    "__version": "unknown"
+  },
+  "caoyao_34": {
+    "display": "§1四级草药血灵芝",
+    "level": 4,
+    "yaoxing": "回灵加速",
+    "yaoxing_time": 560,
+    "fuyaoxing": "真元流失",
+    "fuyaoxing_time": 280,
+    "shuoming": "提高回灵速度，真元持续流失",
+    "__version": "unknown"
+  },
+  "caoyao_35": {
+    "display": "§d五级草药紫府参",
+    "level": 5,
+    "yaoxing": "灵泉",
+    "yaoxing_time": 640,
+    "fuyaoxing": "封灵",
+    "fuyaoxing_time": 320,
+    "shuoming": "按比例提高回灵速度，灵力上限下降",
+    "__version": "unknown"
+  },
+  "caoyao_36": {
+    "display": "§d五级草药鬼面菇",
+    "level": 5,
+    "yaoxing": "金刚护体",
+    "yaoxing_time": 640,
+    "fuyaoxing": "灵力流失",
+    "fuyaoxing_time": 320,
+    "shuoming": "提高防御，灵力持续流失",
+    "__version": "unknown"
+  },
+  "caoyao_37": {
+    "display": "§d五级草药火枣",
+    "level": 5,
+    "yaoxing": "玄甲",
+    "yaoxing_time": 640,
+    "fuyaoxing": "真元流失",
+    "fuyaoxing_time": 320,
+    "shuoming": "按比例提高防御，真元持续流失",
+    "__version": "unknown"
+  },
+  "caoyao_38": {
+    "display": "§d六级草药玄冰莲",
+    "level": 6,
+    "yaoxing": "聚灵上限",
+    "yaoxing_time": 720,
+    "fuyaoxing": "灵泉枯竭",
+    "fuyaoxing_time": 360,
+    "shuoming": "提高灵力上限，回灵速度按比例下降",
+    "__version": "unknown"
+  },
+  "caoyao_39": {
+    "display": "§5六级草药七星藤",
+    "level": 6,
+    "yaoxing": "灵海",
+    "yaoxing_time": 720,
+    "fuyaoxing": "回灵迟滞",
+    "fuyaoxing_time": 360,
+    "shuoming": "按比例提高灵力上限，回灵速度下降",
+    "__version": "unknown"
+  },
+  "caoyao_40": {
+    "display": "§4七级草药龙涎草",
+    "level": 7,
+    "yaoxing": "回灵加速",
+    "yaoxing_time": 800,
+    "fuyaoxing": "破防",
+    "fuyaoxing_time": 400,
+    "shuoming": "提高回灵速度，防御下降",
+    "__version": "unknown"
+  },
+  "caoyao_41": {
+    "display": "§4七级草药太阴花",
+    "level": 7,
+    "yaoxing": "灵泉",
+    "yaoxing_time": 800,
+    "fuyaoxing": "灵脉闭塞",
+    "fuyaoxing_time": 400,
+    "shuoming": "按比例提高回灵速度，灵力上限按比例下降",
+    "__version": "unknown"
+  },
+  "caoyao_42": {
+    "display": "§e八级草药金刚藤",
+    "level": 8,
+    "yaoxing": "金刚护体",
+    "yaoxing_time": 880,
+    "fuyaoxing": "根基流失",
+    "fuyaoxing_time": 440,
+    "shuoming": "提高防御，根基持续流失",
+    "__version": "unknown"
+  },
+  "caoyao_43": {
+    "display": "§e八级草药九幽参",
+    "level": 8,
+    "yaoxing": "玄甲",
+    "yaoxing_time": 880,
+    "fuyaoxing": "灵力流失",
+    "fuyaoxing_time": 440,
+    "shuoming": "按比例提高防御，灵力持续流失",
+    "__version": "unknown"
+  },
+  "caoyao_44": {
+    "display": "§6九级草药混元果",
+    "level": 9,
+    "yaoxing": "聚灵上限",
+    "yaoxing_time": 960,
+    "fuyaoxing": "甲碎",
+    "fuyaoxing_time": 480,
+    "shuoming": "提高灵力上限，防御按比例下降",
+    "__version": "unknown"
+  },
+  "caoyao_45": {
+    "display": "§6九级草药太初花",
+    "level": 9,
+    "yaoxing": "灵海",
+    "yaoxing_time": 960,
+    "fuyaoxing": "灵泉枯竭",
+    "fuyaoxing_time": 480,
+    "shuoming": "按比例提高灵力上限，回灵速度按比例下降",
+    "__version": "unknown"
+  },
+  "__version": "unknown"
+}

@@ -1,0 +1,20 @@
+# 视觉回归：失败示例（预期 FAILED，并产出 actual.png / diff.png）
+# 先运行 vis_pass.exfp 记录基线；本脚本给假人穿整套金甲制造明显可见差异。
+despawn vis_bot
+spawn vis_bot at 170.5 75 170.5
+wait 20
+server gamemode creative vis_bot
+server fill 167 74 167 174 74 174 minecraft:stone
+server fill 167 75 167 174 77 174 minecraft:air
+wait 5
+vis_bot op true
+# 预热渲染：等客户端皮肤/纹理异步加载完成，基线才稳定
+vis_bot render views 512 front
+wait 10
+vis_bot creativeset 5 minecraft:golden_helmet 1
+vis_bot creativeset 6 minecraft:golden_chestplate 1
+vis_bot creativeset 7 minecraft:golden_leggings 1
+vis_bot creativeset 8 minecraft:golden_boots 1
+wait 5
+assert render vis_bot front vis263_case 0.02
+say unreachable

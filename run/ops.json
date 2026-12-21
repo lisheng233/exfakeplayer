@@ -1,0 +1,14 @@
+[
+  {
+    "uuid": "38186ac5-660c-32ca-8873-a05e81db3a69",
+    "name": "net_bot",
+    "level": 4,
+    "bypassesPlayerLimit": false
+  },
+  {
+    "uuid": "82c9a55a-2dca-3254-83bc-9f68277e46e6",
+    "name": "vis_bot",
+    "level": 4,
+    "bypassesPlayerLimit": false
+  }
+]

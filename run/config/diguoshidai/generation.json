@@ -1,0 +1,17 @@
+{
+  "seaLevel": 62,
+  "buriedExtraDrop": 32,
+  "gaps": {
+    "jiegou27": 512,
+    "teshujiegou01": 512,
+    "jiegou23": 512,
+    "chengzhenzhongxin": 512
+  },
+  "probabilities": {
+    "jiegou27": 0.002,
+    "teshujiegou01": 0.0015,
+    "jiegou23": 0.0015,
+    "chengzhenzhongxin": 0.001
+  },
+  "__version": "0.1.0"
+}

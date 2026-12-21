@@ -1,0 +1,62 @@
+{
+  "id": "qingming_sword",
+  "kind": "weapon",
+  "name": "青冥剑",
+  "desc": "九阶法宝。剑出青冥，斩落霜华。",
+  "tooltip": [
+    "§7右键：青冥剑气（前方扇形 5 格）",
+    "§7命中：附加「流血」",
+    "§8需要炼气境以上 · 耗灵力 3000"
+  ],
+  "rarity": "EPIC",
+  "stacksTo": 1,
+  "durability": 3000,
+  "attackDamage": 42.0,
+  "attackSpeed": -2.4,
+  "tierUses": 2000,
+  "tierAttackBonus": 3.0,
+  "tierLevel": 3,
+  "tierEnchant": 22,
+  "lang": {
+    "zh_cn": "青冥剑",
+    "en_us": "Qingming Sword"
+  },
+  "skills": [
+    {
+      "id": "qingming_slash",
+      "name": "青冥剑气",
+      "trigger": "right_click_air",
+      "require": {
+        "powerCost": 3000,
+        "minJingjie": 1,
+        "insufficientMessage": "§c灵力不足，无法催动青冥剑"
+      },
+      "cooldown": 40,
+      "durabilityCost": 1,
+      "selector": {
+        "type": "raycast",
+        "range": 10,
+        "includeEntity": true,
+        "includeBlock": true,
+        "inflate": 0.4
+      },
+      "atoms": [
+        { "type": "message", "text": "§b青冥剑气！", "toPlayer": true },
+        { "type": "sound", "sound": "fabaokuozhan:fabao0301", "source": "player", "volume": 1.0, "pitch": 1.2, "at": "self" },
+        { "type": "particles", "particle": "minecraft:crit", "at": "target", "count": 30, "spreadX": 0.7, "spreadY": 0.7, "spreadZ": 0.7, "speed": 0.05 },
+        { "type": "damage_aoe", "center": "target", "radius": 5.0, "damage": 60.0, "damageType": "player_attack", "angle": 90, "maxDy": 3.0, "excludeSelf": true }
+      ]
+    },
+    {
+      "id": "qingming_bleed",
+      "name": "霜华割裂",
+      "trigger": "mob_hit",
+      "cooldown": 0,
+      "atoms": [
+        { "type": "particles", "particle": "minecraft:enchanted_hit", "at": "target", "count": 12, "spreadX": 0.4, "spreadY": 0.4, "spreadZ": 0.4, "speed": 0.0 },
+        { "type": "effect_target", "effect": "fabaokuozhan:fabao1701", "duration": 120, "amplifier": 3, "ambient": false, "visible": true },
+        { "type": "nbt_add", "key": "qingming_nengliang", "value": 1, "valueType": "int", "min": 0, "max": 100, "floor": 0, "on": "item" }
+      ]
+    }
+  ]
+}

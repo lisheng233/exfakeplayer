@@ -1,0 +1,54 @@
+{
+  "_说明": "俸禄表（二流为基准）；贡献与灵石等级会按宗门等级滑动，npc_res_ratio 是 NPC 资源占突破需求的比例",
+  "salary": [
+    {
+      "shenfen": "waimen_dizi",
+      "gongxian": 1,
+      "lingshi_level": 1,
+      "lingshi_count": 2,
+      "zhencai_chance": 0.0,
+      "npc_res_ratio": 0.005
+    },
+    {
+      "shenfen": "neimen_dizi",
+      "gongxian": 3,
+      "lingshi_level": 2,
+      "lingshi_count": 1,
+      "zhencai_chance": 0.0,
+      "npc_res_ratio": 0.015
+    },
+    {
+      "shenfen": "hexin_dizi",
+      "gongxian": 12,
+      "lingshi_level": 3,
+      "lingshi_count": 1,
+      "zhencai_chance": 0.05,
+      "npc_res_ratio": 0.04
+    },
+    {
+      "shenfen": "zhenchuan_dizi",
+      "gongxian": 50,
+      "lingshi_level": 4,
+      "lingshi_count": 1,
+      "zhencai_chance": 0.1,
+      "npc_res_ratio": 0.1
+    },
+    {
+      "shenfen": "fuzongzhu",
+      "gongxian": 200,
+      "lingshi_level": 5,
+      "lingshi_count": 1,
+      "zhencai_chance": 0.2,
+      "npc_res_ratio": 0.25
+    },
+    {
+      "shenfen": "zongzhu",
+      "gongxian": 500,
+      "lingshi_level": 6,
+      "lingshi_count": 1,
+      "zhencai_chance": 1.0,
+      "npc_res_ratio": 0.4
+    }
+  ],
+  "__version": "0.1.0"
+}

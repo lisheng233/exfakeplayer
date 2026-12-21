@@ -1,0 +1,19 @@
+{
+  "id": "huoyun_crystal",
+  "kind": "material",
+  "name": "火蕴晶石",
+  "desc": "炼器材料。蕴含地火之精，可作上等燃料。",
+  "tooltip": [
+    "§7炼器识别：materialId = 210",
+    "§7可作熔炉燃料（烧炼 120 个物品）"
+  ],
+  "rarity": "RARE",
+  "stacksTo": 64,
+  "materialId": 210,
+  "displayColor": "§c",
+  "fuelBurnTime": 24000,
+  "lang": {
+    "zh_cn": "火蕴晶石",
+    "en_us": "Fire-Veined Crystal"
+  }
+}

@@ -1,0 +1,231 @@
+{
+  "bag": {
+    "version": 2,
+    "pageSize": 54,
+    "capacities": [
+      54,
+      216,
+      486,
+      864,
+      1350,
+      1944,
+      2646,
+      3456,
+      4374
+    ],
+    "autoCollectRadiusBase": 3.0,
+    "autoCollectRadiusPerTier": 0.75,
+    "autoCollectPowerBase": 20.0,
+    "autoCollectPowerPerTier": 10.0,
+    "autoCollectCooldownTicks": 100
+  },
+  "bush": {
+    "caoyaocong_01": [
+      {
+        "item": "yvanchuliandan:caoyao_09",
+        "weight": 0.02
+      },
+      {
+        "item": "yvanchuliandan:caoyao_08",
+        "weight": 0.03
+      },
+      {
+        "item": "yvanchuliandan:caoyao_07",
+        "weight": 0.05
+      },
+      {
+        "item": "yvanchuliandan:caoyao_06",
+        "weight": 0.08
+      },
+      {
+        "item": "yvanchuliandan:caoyao_05",
+        "weight": 0.12
+      },
+      {
+        "item": "yvanchuliandan:caoyao_04",
+        "weight": 0.18
+      },
+      {
+        "item": "yvanchuliandan:caoyao_02",
+        "weight": 0.25
+      },
+      {
+        "item": "yvanchuliandan:caoyao_03",
+        "weight": 0.33
+      },
+      {
+        "item": "yvanchuliandan:caoyao_26",
+        "weight": 0.08
+      },
+      {
+        "item": "yvanchuliandan:caoyao_27",
+        "weight": 0.1
+      },
+      {
+        "item": "yvanchuliandan:caoyao_28",
+        "weight": 0.06
+      },
+      {
+        "item": "yvanchuliandan:caoyao_29",
+        "weight": 0.05
+      },
+      {
+        "item": "yvanchuliandan:caoyao_30",
+        "weight": 0.04
+      },
+      {
+        "item": "yvanchuliandan:caoyao_31",
+        "weight": 0.03
+      },
+      {
+        "item": "yvanchuliandan:caoyao_32",
+        "weight": 0.02
+      },
+      {
+        "item": "yvanchuliandan:cailiao_31",
+        "weight": 0.5
+      },
+      {
+        "item": "yvanchuliandan:caoyao_01",
+        "weight": 1.0
+      }
+    ],
+    "caoyaocong_02": [
+      {
+        "item": "yvanchuliandan:caoyao_19",
+        "weight": 0.01
+      },
+      {
+        "item": "yvanchuliandan:caoyao_18",
+        "weight": 0.02
+      },
+      {
+        "item": "yvanchuliandan:caoyao_17",
+        "weight": 0.03
+      },
+      {
+        "item": "yvanchuliandan:caoyao_16",
+        "weight": 0.05
+      },
+      {
+        "item": "yvanchuliandan:caoyao_15",
+        "weight": 0.08
+      },
+      {
+        "item": "yvanchuliandan:caoyao_14",
+        "weight": 0.15
+      },
+      {
+        "item": "yvanchuliandan:caoyao_13",
+        "weight": 0.2
+      },
+      {
+        "item": "yvanchuliandan:caoyao_12",
+        "weight": 0.33
+      },
+      {
+        "item": "yvanchuliandan:caoyao_11",
+        "weight": 0.5
+      },
+      {
+        "item": "yvanchuliandan:caoyao_33",
+        "weight": 0.1
+      },
+      {
+        "item": "yvanchuliandan:caoyao_34",
+        "weight": 0.05
+      },
+      {
+        "item": "yvanchuliandan:caoyao_35",
+        "weight": 0.08
+      },
+      {
+        "item": "yvanchuliandan:caoyao_36",
+        "weight": 0.04
+      },
+      {
+        "item": "yvanchuliandan:caoyao_37",
+        "weight": 0.03
+      },
+      {
+        "item": "yvanchuliandan:caoyao_38",
+        "weight": 0.02
+      },
+      {
+        "item": "yvanchuliandan:caoyao_39",
+        "weight": 0.015
+      },
+      {
+        "item": "yvanchuliandan:caoyao_10",
+        "weight": 1.0
+      }
+    ],
+    "caoyaocong_03": [
+      {
+        "item": "yvanchuliandan:caoyao_25",
+        "weight": 0.08
+      },
+      {
+        "item": "yvanchuliandan:caoyao_24",
+        "weight": 0.15
+      },
+      {
+        "item": "yvanchuliandan:caoyao_23",
+        "weight": 0.2
+      },
+      {
+        "item": "yvanchuliandan:caoyao_22",
+        "weight": 0.25
+      },
+      {
+        "item": "yvanchuliandan:caoyao_21",
+        "weight": 0.5
+      },
+      {
+        "item": "yvanchuliandan:caoyao_40",
+        "weight": 0.15
+      },
+      {
+        "item": "yvanchuliandan:caoyao_41",
+        "weight": 0.1
+      },
+      {
+        "item": "yvanchuliandan:caoyao_42",
+        "weight": 0.08
+      },
+      {
+        "item": "yvanchuliandan:caoyao_43",
+        "weight": 0.05
+      },
+      {
+        "item": "yvanchuliandan:caoyao_44",
+        "weight": 0.04
+      },
+      {
+        "item": "yvanchuliandan:caoyao_45",
+        "weight": 0.03
+      },
+      {
+        "item": "yvanchuliandan:caoyao_20",
+        "weight": 1.0
+      }
+    ]
+  },
+  "growth": {
+    "baseMin": 160,
+    "baseMax": 320,
+    "rarityStep": 0.55,
+    "minDelay": 60,
+    "soilMultipliers": [
+      1.0,
+      1.2,
+      1.4
+    ],
+    "rainMultiplier": 1.15
+  },
+  "seedDrop": {
+    "chance": 0.2,
+    "min": 1,
+    "max": 1
+  }
+}

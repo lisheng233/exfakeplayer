@@ -1,0 +1,23 @@
+{
+  "id": "lingxi_fruit",
+  "kind": "material",
+  "name": "灵犀果",
+  "desc": "灵药。食之通灵，亦可入炉。",
+  "tooltip": [
+    "§7可食用（饱食度 +6）",
+    "§7炼器识别：materialId = 211"
+  ],
+  "rarity": "UNCOMMON",
+  "stacksTo": 64,
+  "materialId": 211,
+  "displayColor": "§d",
+  "food": {
+    "nutrition": 6,
+    "saturation": 1.2,
+    "fast": false
+  },
+  "lang": {
+    "zh_cn": "灵犀果",
+    "en_us": "Spirit-Bond Fruit"
+  }
+}

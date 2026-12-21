@@ -1,0 +1,49 @@
+{
+  "sources": {
+    "node": {
+      "per": 10.0,
+      "cap": 60.0
+    },
+    "purify_block": {
+      "per": 0.01,
+      "cap": 5.0
+    },
+    "kill_xiesui": {
+      "per": 0.1,
+      "cap": 10.0
+    },
+    "ritual": {
+      "per": 25.0
+    }
+  },
+  "deduction": {
+    "polluted_blocks": {
+      "per": 100,
+      "amount": 0.1
+    },
+    "alive_xiesui": {
+      "per": 10,
+      "amount": 0.1
+    }
+  },
+  "deduction_interval_ticks": 24000,
+  "ritual": {
+    "min_progress": 75.0,
+    "butian_zhiwu_item": "yvanchuhuizai:butian_zhiwu",
+    "dimension": "yvanchuxiuzhen:weimian_02",
+    "altar_structure": "yvanchuhuizai:butian_altar"
+  },
+  "tiandao_benyuan": {
+    "item": "yvanchuhuizai:tiandao_benyuan",
+    "recipe": {
+      "type": "shapeless",
+      "ingredients": [
+        "yvanchuhuizai:tiandao_benyuan",
+        "yvanchuxiuzhen:huoyan_09",
+        "yvanchuxiuzhen:huoyan_09"
+      ],
+      "result": "yvanchuhuizai:butian_zhiwu"
+    }
+  },
+  "__version": "0.1.0"
+}

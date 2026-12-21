@@ -1,0 +1,109 @@
+{
+  "_说明": "宗门六档等级表；zongzhu_jingjie 是下限，dizi_req 是「至少 N 个 X 境界弟子」",
+  "levels": [
+    {
+      "id": "buruliu",
+      "name": "不入流",
+      "zongzhu_jingjie": 0,
+      "dizi_min": 1,
+      "dizi_req": [],
+      "hushan_max": 500.0,
+      "gongxian_k": 0.4,
+      "lingshi_offset": -2,
+      "library_slots": 2,
+      "gongfa_max_tier": 1,
+      "join_jingjie": 0
+    },
+    {
+      "id": "sanliu",
+      "name": "三流",
+      "zongzhu_jingjie": 9,
+      "dizi_min": 3,
+      "dizi_req": [
+        {
+          "jingjie": 5,
+          "count": 1
+        }
+      ],
+      "hushan_max": 1500.0,
+      "gongxian_k": 0.7,
+      "lingshi_offset": -1,
+      "library_slots": 4,
+      "gongfa_max_tier": 1,
+      "join_jingjie": 0
+    },
+    {
+      "id": "erliu",
+      "name": "二流",
+      "zongzhu_jingjie": 17,
+      "dizi_min": 6,
+      "dizi_req": [
+        {
+          "jingjie": 9,
+          "count": 2
+        }
+      ],
+      "hushan_max": 4000.0,
+      "gongxian_k": 1.0,
+      "lingshi_offset": 0,
+      "library_slots": 8,
+      "gongfa_max_tier": 2,
+      "join_jingjie": 0
+    },
+    {
+      "id": "yiliu",
+      "name": "一流",
+      "zongzhu_jingjie": 25,
+      "dizi_min": 10,
+      "dizi_req": [
+        {
+          "jingjie": 13,
+          "count": 3
+        }
+      ],
+      "hushan_max": 10000.0,
+      "gongxian_k": 1.5,
+      "lingshi_offset": 1,
+      "library_slots": 12,
+      "gongfa_max_tier": 2,
+      "join_jingjie": 0
+    },
+    {
+      "id": "dingjian",
+      "name": "顶尖",
+      "zongzhu_jingjie": 33,
+      "dizi_min": 15,
+      "dizi_req": [
+        {
+          "jingjie": 17,
+          "count": 5
+        }
+      ],
+      "hushan_max": 25000.0,
+      "gongxian_k": 2.2,
+      "lingshi_offset": 2,
+      "library_slots": 18,
+      "gongfa_max_tier": 3,
+      "join_jingjie": 0
+    },
+    {
+      "id": "shengdi",
+      "name": "圣地",
+      "zongzhu_jingjie": 41,
+      "dizi_min": 20,
+      "dizi_req": [
+        {
+          "jingjie": 21,
+          "count": 8
+        }
+      ],
+      "hushan_max": 60000.0,
+      "gongxian_k": 3.0,
+      "lingshi_offset": 3,
+      "library_slots": 24,
+      "gongfa_max_tier": 3,
+      "join_jingjie": 0
+    }
+  ],
+  "__version": "0.1.0"
+}

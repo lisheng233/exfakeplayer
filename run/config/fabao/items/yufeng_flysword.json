@@ -1,0 +1,57 @@
+{
+  "id": "yufeng_flysword",
+  "kind": "weapon",
+  "name": "御风飞剑",
+  "desc": "六阶法宝。御剑千里，风随剑至。",
+  "tooltip": [
+    "§7右键：放出飞剑（远程）",
+    "§7右键方块：御风腾空",
+    "§8耗灵力 1500 / 800"
+  ],
+  "rarity": "RARE",
+  "stacksTo": 1,
+  "durability": 2000,
+  "attackDamage": 16.0,
+  "attackSpeed": -1.6,
+  "tierUses": 1500,
+  "tierLevel": 3,
+  "tierEnchant": 18,
+  "lang": {
+    "zh_cn": "御风飞剑",
+    "en_us": "Windrider Flysword"
+  },
+  "skills": [
+    {
+      "id": "yufeng_shoot",
+      "name": "御剑出鞘",
+      "trigger": "right_click_air",
+      "require": {
+        "powerCost": 1500,
+        "insufficientMessage": "§c灵力不足，飞剑无法出鞘"
+      },
+      "cooldown": 30,
+      "selector": { "type": "self" },
+      "atoms": [
+        { "type": "message", "text": "§b飞剑出鞘！", "toPlayer": true },
+        { "type": "sound", "sound": "fabaokuozhan:fabao0101", "source": "player", "volume": 1.0, "pitch": 1.4, "at": "self" },
+        { "type": "shoot_projectile", "entity": "fabaokuozhan:entitybulletdynamic", "item": "self", "velocity": 3.2, "inaccuracy": 1.0, "damage": 55.0, "knockback": 1.0, "gravity": false, "lifeTicks": 120 }
+      ]
+    },
+    {
+      "id": "yufeng_dash",
+      "name": "御风腾空",
+      "trigger": "right_click_block",
+      "require": {
+        "powerCost": 800,
+        "insufficientMessage": "§c灵力不足，无法御风"
+      },
+      "cooldown": 60,
+      "selector": { "type": "self" },
+      "atoms": [
+        { "type": "sound", "sound": "minecraft:entity.ender_dragon.flap", "source": "player", "volume": 0.6, "pitch": 1.6, "at": "self" },
+        { "type": "particles", "particle": "minecraft:cloud", "at": "self", "count": 20, "spreadX": 0.5, "spreadY": 0.2, "spreadZ": 0.5, "speed": 0.02, "yOffset": 1.0 },
+        { "type": "launch_self", "speed": 1.6, "verticalFactor": 0.5, "extraY": 0.35, "hurtMarked": false }
+      ]
+    }
+  ]
+}

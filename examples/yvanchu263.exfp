@@ -1,0 +1,19 @@
+# yvanchuxiuzhen 26.3 integration: run a mod command as the fake player and read its attachment NBT data
+require mod yvanchuxiuzhen
+despawn xiu_bot
+spawn xiu_bot
+server gamemode creative xiu_bot
+wait 20
+xiu_bot op true
+capture jj0 xiu_bot cap:yvanchuxiuzhen:persistent_data.player_data.jingjie
+set before ${jj0}
+xiu_bot cmd yvanchu levelup
+wait 3
+capture jj1 xiu_bot cap:yvanchuxiuzhen:persistent_data.player_data.jingjie
+assert var jj1 > ${before}
+capture pw xiu_bot cap:yvanchuxiuzhen:persistent_data.player_data.power
+assert var pw > 0
+xiu_bot assert cap yvanchuxiuzhen:persistent_data
+xiu_bot op false
+say yvanchu263 done
+despawn xiu_bot

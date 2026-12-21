@@ -1,0 +1,6 @@
+# Server-side script triggers the connected runClient to render and export (needs runClient online)
+log render_start tick=${tick}
+rendertarget render views 512
+log render_views_done tick=${tick}
+rendertarget render obj
+log render_obj_done tick=${tick}

@@ -1,0 +1,27 @@
+# 26.3 Fabric runtime smoke test
+despawn smoke_bot
+spawn smoke_bot
+server gamemode creative smoke_bot
+wait 20
+server fill 161 74 161 174 74 174 minecraft:stone
+server fill 161 75 161 174 77 174 minecraft:air
+wait 5
+smoke_bot move 164.5 75 164.5
+wait 20
+smoke_bot assert alive
+smoke_bot creativeset 36 minecraft:diamond 5
+smoke_bot assert slot 0 minecraft:diamond
+smoke_bot pdset key 42
+capture pv smoke_bot pd:key
+assert var pv 42
+server setblock 166 75 164 minecraft:chest
+wait 5
+smoke_bot containerset 166 75 164 0 minecraft:emerald 7
+capture ce container 166 75 164 0
+assert var ce minecraft:emerald
+assert block 166 75 164 minecraft:chest
+capture hp smoke_bot health
+assert var hp 20
+smoke_bot dump state
+say 263 smoke done
+despawn smoke_bot

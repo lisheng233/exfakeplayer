@@ -1,0 +1,11 @@
+{
+  "_说明": "贡献晋升阈值；apply_k=true 时阈值乘宗门等级 k（与贡献收入同乘，会互相抵消）",
+  "apply_k": true,
+  "thresholds": {
+    "neimen_dizi": 30.0,
+    "hexin_dizi": 120.0,
+    "zhenchuan_dizi": 500.0,
+    "fuzongzhu": 2000.0
+  },
+  "__version": "0.1.0"
+}

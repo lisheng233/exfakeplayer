@@ -1,0 +1,46 @@
+# fixture/cleanup regression (26.3)
+despawn fixture_bot
+spawn fixture_bot
+server gamemode creative fixture_bot
+wait 20
+server fill 161 74 161 174 74 174 minecraft:stone
+server fill 161 75 161 174 77 174 minecraft:air
+fixture_bot move 164.5 75 164.5
+wait 5
+fixture_bot assert alive
+server tag fixture_bot add fx_self
+
+fixture_bot fixture arena 4
+fixture_bot fixture platform 2
+
+server summon minecraft:zombie 166.5 75 164.5 {Tags:["fx_trash"],NoAI:1b,Silent:1b,PersistenceRequired:1b}
+server summon minecraft:pig 165.5 75 165.5 {Tags:["fx_trash"],NoAI:1b,Silent:1b,PersistenceRequired:1b}
+server setblock 162 75 162 minecraft:gold_block
+server setblock 162 76 162 minecraft:diamond_block
+assert entity @e[tag=fx_trash,limit=5] exists
+assert block 162 75 162 minecraft:gold_block
+assert block 162 76 162 minecraft:diamond_block
+
+fixture_bot creativeset 36 minecraft:diamond 3
+server effect give fixture_bot minecraft:speed 30 2
+fixture_bot pdset fx_key 123
+fixture_bot pdget fx_key
+wait 3
+
+fixture_bot fixture player
+wait 5
+fixture_bot assert alive
+fixture_bot assert held minecraft:air
+fixture_bot assert slot 0 minecraft:air
+capture spd e:@e[tag=fx_self,limit=1] effect:minecraft:speed
+assert var spd 0
+
+fixture_bot cleanup entities tag:fx_trash
+assert entity @e[tag=fx_trash,limit=5] notexists
+fixture_bot cleanup blocks 161 75 162 163 76 162
+assert block 162 75 162 minecraft:air
+assert block 162 76 162 minecraft:air
+
+server tag fixture_bot remove fx_self
+despawn fixture_bot
+say fixture 263 done

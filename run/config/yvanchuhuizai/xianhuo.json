@@ -1,0 +1,56 @@
+{
+  "xiesui": {
+    "fire_damage_multiplier": 2.0,
+    "fire_attr_loss_multiplier": 1.0
+  },
+  "evaporate": {
+    "waterlogged": true,
+    "blocks": [
+      "minecraft:water",
+      "yvanchuhuizai:polluted_fluid",
+      "minecraft:snow",
+      "minecraft:snow_block",
+      "minecraft:powder_snow",
+      "minecraft:ice",
+      "minecraft:packed_ice",
+      "minecraft:blue_ice",
+      "minecraft:frosted_ice"
+    ]
+  },
+  "fenjue_purify": {
+    "base": 0.5,
+    "per_level": 0.5,
+    "per_layer": 0.03,
+    "power_cost_multiplier": 15.0
+  },
+  "jiyang": {
+    "attack_power_cost": 64000.0,
+    "attack_range": 16.0,
+    "attack_cooldown_ticks": 20,
+    "held_purify_level": 10
+  },
+  "jiyin": {
+    "attack_power_cost": 64000.0,
+    "attack_range": 16.0,
+    "attack_cooldown_ticks": 20,
+    "held_purify_level": 10
+  },
+  "hundun": {
+    "damage_multiplier": 1.2,
+    "attack_power_cost": 129600.0,
+    "attack_range": 20.0,
+    "attack_cooldown_ticks": 20,
+    "held_purify_level": 10,
+    "fallback_damage": 100.0,
+    "growth_max_progress": 33,
+    "growth_per_feed": 1,
+    "growth_failure_base": 0.01,
+    "growth_failure_per_point": 0.0003,
+    "explosion_power": 5.0,
+    "feed_item": "yvanchujiguan:caiitem14",
+    "tame_required_clicks": 3333,
+    "tame_decay_interval_ticks": 60,
+    "tame_decay_amount": 1
+  },
+  "__version": "0.1.0"
+}

@@ -1,0 +1,109 @@
+{
+  "groups": [
+    {
+      "items": [
+        "minecraft:coal",
+        "minecraft:charcoal"
+      ],
+      "count": 16,
+      "lingshiLevel": 1
+    },
+    {
+      "items": [
+        "minecraft:apple",
+        "minecraft:carrot",
+        "minecraft:potato",
+        "minecraft:leather",
+        "minecraft:flint",
+        "minecraft:clay_ball",
+        "minecraft:sugar_cane",
+        "minecraft:wheat"
+      ],
+      "count": 16,
+      "lingshiLevel": 1
+    },
+    {
+      "items": [
+        "minecraft:slime_ball",
+        "minecraft:bone",
+        "minecraft:glowstone_dust",
+        "minecraft:egg",
+        "minecraft:melon_slice",
+        "minecraft:cod",
+        "minecraft:salmon",
+        "minecraft:tropical_fish"
+      ],
+      "count": 16,
+      "lingshiLevel": 1
+    },
+    {
+      "items": [
+        "minecraft:pufferfish",
+        "minecraft:porkchop",
+        "minecraft:beef",
+        "minecraft:chicken",
+        "minecraft:rabbit",
+        "minecraft:rabbit_hide",
+        "minecraft:mutton",
+        "minecraft:rotten_flesh"
+      ],
+      "count": 16,
+      "lingshiLevel": 1
+    },
+    {
+      "items": [
+        "minecraft:spider_eye",
+        "minecraft:string",
+        "minecraft:feather",
+        "minecraft:gunpowder",
+        "minecraft:nether_wart",
+        "minecraft:quartz",
+        "minecraft:acacia_log",
+        "minecraft:oak_log"
+      ],
+      "count": 16,
+      "lingshiLevel": 1
+    },
+    {
+      "items": [
+        "minecraft:ender_pearl",
+        "minecraft:chorus_fruit",
+        "minecraft:blaze_rod",
+        "minecraft:blaze_powder",
+        "minecraft:magma_cream",
+        "minecraft:lapis_lazuli",
+        "minecraft:iron_ingot",
+        "minecraft:redstone"
+      ],
+      "count": 4,
+      "lingshiLevel": 1
+    },
+    {
+      "items": [
+        "minecraft:gold_ingot",
+        "minecraft:cake"
+      ],
+      "count": 1,
+      "lingshiLevel": 1
+    },
+    {
+      "items": [
+        "minecraft:diamond",
+        "minecraft:emerald",
+        "minecraft:golden_apple",
+        "minecraft:name_tag"
+      ],
+      "count": 1,
+      "lingshiLevel": 3
+    },
+    {
+      "items": [
+        "minecraft:nether_star",
+        "minecraft:enchanted_golden_apple"
+      ],
+      "count": 1,
+      "lingshiLevel": 5
+    }
+  ],
+  "__version": "0.1.0"
+}

@@ -1,0 +1,113 @@
+{
+  "difficulty": {
+    "current": "normal",
+    "multipliers": {
+      "easy": {
+        "points": 1.0,
+        "threshold": 1.0,
+        "speed": 1.0,
+        "regen": 1.0,
+        "fusion": 1.0,
+        "armor": 0.8,
+        "growth": 0.5,
+        "difficulty_coefficient": 1.0
+      },
+      "normal": {
+        "points": 0.7,
+        "threshold": 1.5,
+        "speed": 1.0,
+        "regen": 1.0,
+        "fusion": 1.0,
+        "armor": 1.0,
+        "growth": 1.0,
+        "difficulty_coefficient": 1.5
+      },
+      "hard": {
+        "points": 0.5,
+        "threshold": 2.0,
+        "speed": 1.1,
+        "regen": 1.2,
+        "fusion": 1.25,
+        "armor": 1.2,
+        "growth": 1.5,
+        "difficulty_coefficient": 2.0
+      }
+    }
+  },
+  "dimensions": {
+    "minecraft:overworld": {
+      "base": 0,
+      "min": -2,
+      "max": 9
+    },
+    "yvanchuxiuzhen:weimian_01": {
+      "base": 2,
+      "min": 0,
+      "max": 9
+    },
+    "yvanchuxiuzhen:weimian_02": {
+      "base": -2,
+      "min": -2,
+      "max": 7
+    },
+    "yvanchuyaoshou:wuse": {
+      "follow": "minecraft:overworld"
+    },
+    "yvanchuxiuzhen:weimian_0103": {
+      "follow": "yvanchuxiuzhen:weimian_01"
+    }
+  },
+  "thresholds": [
+    100,
+    300,
+    600,
+    1000,
+    2000,
+    4000,
+    8000,
+    16000,
+    32000
+  ],
+  "death_points": {
+    "jingjie_1": 1,
+    "jingjie_5": 3,
+    "jingjie_9": 10,
+    "jingjie_13": 30,
+    "jingjie_17": 100,
+    "jingjie_21": 300,
+    "jingjie_25": 1000,
+    "jingjie_29": 3000,
+    "jingjie_33": 10000,
+    "jingjie_37": 30000,
+    "jingjie_41": 100000
+  },
+  "yaoshou_death_points": {
+    "1": 1,
+    "2": 3,
+    "3": 10,
+    "4": 30,
+    "5": 100,
+    "6": 300,
+    "7": 1000,
+    "8": 3000,
+    "9": 10000,
+    "10": 30000,
+    "11": 100000
+  },
+  "daily_player_cap": 1000,
+  "pollution": {
+    "spread_radius": 3,
+    "spread_chance": 0.05,
+    "spread_cap": 50,
+    "tick_interval": 100,
+    "tick_budget": 512,
+    "infect_hardness_base": 2.0,
+    "fluid_infection_interval_ticks": 100,
+    "fluid_move_speed_multiplier": 0.2
+  },
+  "pollute_block_points": 0.01,
+  "purify_block_points": -0.01,
+  "kill_xiesui_points": 0.1,
+  "destroy_node_points": -100,
+  "__version": "0.1.0"
+}

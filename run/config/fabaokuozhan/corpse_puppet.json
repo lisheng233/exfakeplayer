@@ -1,0 +1,86 @@
+{
+  "version": 4,
+  "feedProgress": 20,
+  "killProgressLinear": 0.2,
+  "storagePerMajorRealm": 3,
+  "activePerMajorRealm": 3,
+  "storedHealInterval": 100,
+  "storedHealPercent": 0.05,
+  "tribulationFromStage": 5,
+  "tribulationTicks": 100,
+  "tribulationPulseInterval": 20,
+  "tribulationDamagePercent": 0.05,
+  "betrayCheckInterval": 100,
+  "betrayBaseChance": 0.02,
+  "betrayChancePerJingjie": 0.025,
+  "betrayMaxChance": 0.7,
+  "betrayDurationTicks": 200,
+  "betrayPacifyHealthPercent": 0.35,
+  "baseMoveSpeed": 0.3,
+  "maxMoveSpeed": 0.7,
+  "stages": [
+    {
+      "name": "紫僵",
+      "majorRealm": 1,
+      "killsRequired": 8,
+      "progressRequired": 100,
+      "scale": 0.95
+    },
+    {
+      "name": "白僵",
+      "majorRealm": 2,
+      "killsRequired": 12,
+      "progressRequired": 400,
+      "scale": 0.98
+    },
+    {
+      "name": "黑僵",
+      "majorRealm": 3,
+      "killsRequired": 18,
+      "progressRequired": 2000,
+      "scale": 1.0
+    },
+    {
+      "name": "绿僵",
+      "majorRealm": 4,
+      "killsRequired": 26,
+      "progressRequired": 12000,
+      "scale": 1.02
+    },
+    {
+      "name": "毛僵",
+      "majorRealm": 5,
+      "killsRequired": 38,
+      "progressRequired": 90000,
+      "scale": 1.05
+    },
+    {
+      "name": "飞僵",
+      "majorRealm": 6,
+      "killsRequired": 55,
+      "progressRequired": 800000,
+      "scale": 1.08
+    },
+    {
+      "name": "游僵",
+      "majorRealm": 7,
+      "killsRequired": 80,
+      "progressRequired": 8000000,
+      "scale": 1.1
+    },
+    {
+      "name": "不化骨",
+      "majorRealm": 8,
+      "killsRequired": 120,
+      "progressRequired": 99999999,
+      "scale": 1.13
+    },
+    {
+      "name": "旱魃",
+      "majorRealm": 9,
+      "killsRequired": 0,
+      "progressRequired": 0,
+      "scale": 1.2
+    }
+  ]
+}

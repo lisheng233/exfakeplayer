@@ -1,0 +1,41 @@
+{
+  "summon": {
+    "min_butian_progress": 100.0,
+    "min_overworld_level": 7,
+    "dimension": "yvanchuxiuzhen:weimian_02",
+    "altar_structure": "yvanchuhuizai:butian_altar",
+    "item": "yvanchuhuizai:butian_zhiwu"
+  },
+  "stats": {
+    "table_scale": 100.0,
+    "armor": 0.0,
+    "fixed_armor": 200.0
+  },
+  "pollution": {
+    "base_chance": 0.12,
+    "interval_ticks": 20
+  },
+  "mechanics": {
+    "damage_cap_percent": 3.0,
+    "damage_interval_seconds": 0.8,
+    "attack_reach": 32.0,
+    "immunity_range": 32.0,
+    "clear_daoshang_per_tick": true,
+    "out_of_combat_seconds": 12,
+    "summon_xiesui_interval_ticks": 200,
+    "summon_xiesui_count": {
+      "min": 3,
+      "max": 5
+    },
+    "summon_xiesui_attribute_ratio": 0.8,
+    "retaliation_weihua_percent": 3.0,
+    "retaliation_weihua_points": 3.0,
+    "retaliation_damage_percent": 60.0
+  },
+  "defeat": {
+    "reset_all_dimensions_to": 0,
+    "reset_butian_progress": true,
+    "post_disaster_threshold_multiplier": 10.0
+  },
+  "__version": "0.1.0"
+}

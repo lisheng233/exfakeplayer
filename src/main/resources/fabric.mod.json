@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "exfakeplayer",
+  "version": "${version}",
+  "name": "Ex Fake Player",
+  "description": "真实假玩家测试框架（Minecraft 26.3 / Fabric）：生成真实 ServerPlayer，通过命令/API/脚本模拟按键、GUI 操作、方块破坏、实体交互、死亡重生，并支持状态与 NBT dump、网络故障注入、确定性随机与测试扩展 SPI。",
+  "authors": ["lisheng"],
+  "license": "GPL-3.0-only",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["com.lisheng.exfakeplayer.ExFakePlayerMod"],
+    "client": ["com.lisheng.exfakeplayer.client.ExFakePlayerClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}

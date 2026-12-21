@@ -1,0 +1,58 @@
+{
+  "_说明": "护山大阵：灵力上限/反击攻击/单次抵挡上限/排斥半径/抵挡转化率，全部按宗门等级",
+  "tick_interval": 20,
+  "recharge_ratio": 0.5,
+  "passive_regen_per_day": 0.08,
+  "_version": 3,
+  "levels": [
+    {
+      "id": "buruliu",
+      "lingli_max": 2000,
+      "attack": 3.0,
+      "damage_cap": 12.0,
+      "repel_radius": 14.0,
+      "absorb_ratio": 0.6
+    },
+    {
+      "id": "sanliu",
+      "lingli_max": 8000,
+      "attack": 12.0,
+      "damage_cap": 50.0,
+      "repel_radius": 20.0,
+      "absorb_ratio": 0.7
+    },
+    {
+      "id": "erliu",
+      "lingli_max": 32000,
+      "attack": 50.0,
+      "damage_cap": 200.0,
+      "repel_radius": 28.0,
+      "absorb_ratio": 0.8
+    },
+    {
+      "id": "yiliu",
+      "lingli_max": 128000,
+      "attack": 200.0,
+      "damage_cap": 800.0,
+      "repel_radius": 38.0,
+      "absorb_ratio": 0.88
+    },
+    {
+      "id": "dingjian",
+      "lingli_max": 512000,
+      "attack": 800.0,
+      "damage_cap": 3200.0,
+      "repel_radius": 50.0,
+      "absorb_ratio": 0.93
+    },
+    {
+      "id": "shengdi",
+      "lingli_max": 2048000,
+      "attack": 3200.0,
+      "damage_cap": 12000.0,
+      "repel_radius": 64.0,
+      "absorb_ratio": 0.97
+    }
+  ],
+  "__version": "0.1.0"
+}

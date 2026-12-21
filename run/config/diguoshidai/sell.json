@@ -1,0 +1,440 @@
+{
+  "rules": [
+    {
+      "match": "item_prefix",
+      "prefix": "yvanchujiguan:caiitem",
+      "needCount": 1,
+      "consumeCount": 1,
+      "outputLingshiLevel": 9,
+      "outputCount": 8,
+      "comment": "功法材料 → 8 个九级灵石"
+    },
+    {
+      "match": "yaodan",
+      "values": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "needCount": 1,
+      "consumeCount": 1,
+      "outputLingshiLevel": "same_as_match",
+      "outputCount": 4,
+      "comment": "妖丹1~9 → 4 个对应等级灵石"
+    },
+    {
+      "match": "nbt_int",
+      "tag": "cailiao",
+      "values": [
+        7,
+        11,
+        94,
+        35
+      ],
+      "needCount": 16,
+      "consumeCount": 16,
+      "outputLingshiLevel": 1,
+      "outputCount": 1,
+      "comment": ""
+    },
+    {
+      "match": "nbt_int",
+      "tag": "cailiao",
+      "values": [
+        32,
+        34,
+        92,
+        12,
+        13,
+        31
+      ],
+      "needCount": 16,
+      "consumeCount": 16,
+      "outputLingshiLevel": 2,
+      "outputCount": 1,
+      "comment": ""
+    },
+    {
+      "match": "nbt_int",
+      "tag": "cailiao",
+      "values": [
+        8,
+        14,
+        15,
+        93,
+        3
+      ],
+      "needCount": 16,
+      "consumeCount": 16,
+      "outputLingshiLevel": 3,
+      "outputCount": 1,
+      "comment": ""
+    },
+    {
+      "match": "nbt_int",
+      "tag": "cailiao",
+      "values": [
+        16,
+        17
+      ],
+      "needCount": 16,
+      "consumeCount": 16,
+      "outputLingshiLevel": 4,
+      "outputCount": 1,
+      "comment": ""
+    },
+    {
+      "match": "nbt_int",
+      "tag": "cailiao",
+      "values": [
+        18,
+        19
+      ],
+      "needCount": 16,
+      "consumeCount": 16,
+      "outputLingshiLevel": 5,
+      "outputCount": 1,
+      "comment": ""
+    },
+    {
+      "match": "nbt_int",
+      "tag": "cailiao",
+      "values": [
+        20,
+        21
+      ],
+      "needCount": 12,
+      "consumeCount": 12,
+      "outputLingshiLevel": 6,
+      "outputCount": 1,
+      "comment": ""
+    },
+    {
+      "match": "nbt_int",
+      "tag": "cailiao",
+      "values": [
+        22,
+        23
+      ],
+      "needCount": 12,
+      "consumeCount": 12,
+      "outputLingshiLevel": 7,
+      "outputCount": 1,
+      "comment": ""
+    },
+    {
+      "match": "nbt_int",
+      "tag": "cailiao",
+      "values": [
+        33,
+        36
+      ],
+      "needCount": 2,
+      "consumeCount": 2,
+      "outputLingshiLevel": 3,
+      "outputCount": 1,
+      "comment": ""
+    },
+    {
+      "match": "nbt_int",
+      "tag": "caientity",
+      "values": [
+        1
+      ],
+      "needCount": 2,
+      "consumeCount": 2,
+      "outputLingshiLevel": 4,
+      "outputCount": 1,
+      "comment": ""
+    },
+    {
+      "match": "nbt_int",
+      "tag": "cailiao",
+      "values": [
+        37
+      ],
+      "needCount": 2,
+      "consumeCount": 2,
+      "outputLingshiLevel": 5,
+      "outputCount": 1,
+      "comment": ""
+    },
+    {
+      "match": "nbt_int",
+      "tag": "caientity",
+      "values": [
+        4
+      ],
+      "needCount": 2,
+      "consumeCount": 2,
+      "outputLingshiLevel": 5,
+      "outputCount": 1,
+      "comment": ""
+    },
+    {
+      "match": "nbt_int",
+      "tag": "caiitem",
+      "values": [
+        4
+      ],
+      "needCount": 1,
+      "consumeCount": 1,
+      "outputLingshiLevel": 3,
+      "outputCount": 1,
+      "comment": ""
+    },
+    {
+      "match": "nbt_int",
+      "tag": "caientity",
+      "values": [
+        3
+      ],
+      "needCount": 2,
+      "consumeCount": 2,
+      "outputLingshiLevel": 6,
+      "outputCount": 1,
+      "comment": ""
+    },
+    {
+      "match": "nbt_int",
+      "tag": "cailiao",
+      "values": [
+        24,
+        25
+      ],
+      "needCount": 4,
+      "consumeCount": 4,
+      "outputLingshiLevel": 8,
+      "outputCount": 1,
+      "comment": ""
+    },
+    {
+      "match": "nbt_int",
+      "tag": "cailiao",
+      "values": [
+        26
+      ],
+      "needCount": 2,
+      "consumeCount": 2,
+      "outputLingshiLevel": 9,
+      "outputCount": 1,
+      "comment": ""
+    },
+    {
+      "match": "nbt_int",
+      "tag": "caientity",
+      "values": [
+        2
+      ],
+      "needCount": 2,
+      "consumeCount": 2,
+      "outputLingshiLevel": 9,
+      "outputCount": 1,
+      "comment": ""
+    },
+    {
+      "match": "nbt_int",
+      "tag": "cailiao",
+      "values": [
+        40,
+        45
+      ],
+      "needCount": 16,
+      "consumeCount": 16,
+      "outputLingshiLevel": 1,
+      "outputCount": 1,
+      "comment": "v1.8 新金属 1 级"
+    },
+    {
+      "match": "nbt_int",
+      "tag": "cailiao",
+      "values": [
+        42,
+        47
+      ],
+      "needCount": 16,
+      "consumeCount": 16,
+      "outputLingshiLevel": 2,
+      "outputCount": 1,
+      "comment": "v1.8 新金属 2 级"
+    },
+    {
+      "match": "nbt_int",
+      "tag": "cailiao",
+      "values": [
+        41,
+        43
+      ],
+      "needCount": 16,
+      "consumeCount": 16,
+      "outputLingshiLevel": 3,
+      "outputCount": 1,
+      "comment": "v1.8 新金属 3 级"
+    },
+    {
+      "match": "nbt_int",
+      "tag": "cailiao",
+      "values": [
+        44,
+        50,
+        52
+      ],
+      "needCount": 16,
+      "consumeCount": 16,
+      "outputLingshiLevel": 4,
+      "outputCount": 1,
+      "comment": "v1.8 新金属 4 级"
+    },
+    {
+      "match": "nbt_int",
+      "tag": "cailiao",
+      "values": [
+        46,
+        48,
+        55
+      ],
+      "needCount": 16,
+      "consumeCount": 16,
+      "outputLingshiLevel": 5,
+      "outputCount": 1,
+      "comment": "v1.8 新金属 5 级"
+    },
+    {
+      "match": "nbt_int",
+      "tag": "cailiao",
+      "values": [
+        49,
+        53
+      ],
+      "needCount": 16,
+      "consumeCount": 16,
+      "outputLingshiLevel": 6,
+      "outputCount": 1,
+      "comment": "v1.8 新金属 6 级"
+    },
+    {
+      "match": "nbt_int",
+      "tag": "cailiao",
+      "values": [
+        51
+      ],
+      "needCount": 16,
+      "consumeCount": 16,
+      "outputLingshiLevel": 7,
+      "outputCount": 1,
+      "comment": "v1.8 新金属 7 级"
+    },
+    {
+      "match": "nbt_int",
+      "tag": "cailiao",
+      "values": [
+        54
+      ],
+      "needCount": 16,
+      "consumeCount": 16,
+      "outputLingshiLevel": 8,
+      "outputCount": 1,
+      "comment": "v1.8 新金属 8 级"
+    },
+    {
+      "match": "nbt_int",
+      "tag": "cailiao",
+      "values": [
+        60,
+        62,
+        65
+      ],
+      "needCount": 8,
+      "consumeCount": 8,
+      "outputLingshiLevel": 2,
+      "outputCount": 2,
+      "comment": "v1.8 精金 2 级"
+    },
+    {
+      "match": "nbt_int",
+      "tag": "cailiao",
+      "values": [
+        61,
+        63,
+        67
+      ],
+      "needCount": 8,
+      "consumeCount": 8,
+      "outputLingshiLevel": 3,
+      "outputCount": 2,
+      "comment": "v1.8 精金 3 级"
+    },
+    {
+      "match": "nbt_int",
+      "tag": "cailiao",
+      "values": [
+        64,
+        70,
+        72
+      ],
+      "needCount": 8,
+      "consumeCount": 8,
+      "outputLingshiLevel": 4,
+      "outputCount": 2,
+      "comment": "v1.8 精金 4 级"
+    },
+    {
+      "match": "nbt_int",
+      "tag": "cailiao",
+      "values": [
+        66,
+        68,
+        75
+      ],
+      "needCount": 8,
+      "consumeCount": 8,
+      "outputLingshiLevel": 5,
+      "outputCount": 2,
+      "comment": "v1.8 精金 5 级"
+    },
+    {
+      "match": "nbt_int",
+      "tag": "cailiao",
+      "values": [
+        69,
+        73
+      ],
+      "needCount": 8,
+      "consumeCount": 8,
+      "outputLingshiLevel": 6,
+      "outputCount": 2,
+      "comment": "v1.8 精金 6 级"
+    },
+    {
+      "match": "nbt_int",
+      "tag": "cailiao",
+      "values": [
+        71
+      ],
+      "needCount": 8,
+      "consumeCount": 8,
+      "outputLingshiLevel": 7,
+      "outputCount": 2,
+      "comment": "v1.8 精金 7 级"
+    },
+    {
+      "match": "nbt_int",
+      "tag": "cailiao",
+      "values": [
+        74
+      ],
+      "needCount": 8,
+      "consumeCount": 8,
+      "outputLingshiLevel": 8,
+      "outputCount": 2,
+      "comment": "v1.8 精金 8 级"
+    }
+  ],
+  "__version": "0.1.0"
+}

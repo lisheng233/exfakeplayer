@@ -1,0 +1,56 @@
+{
+  "_说明": "兽潮；威胁等级随机抽取（先按宗门等级过滤 min_level，再按 weight）",
+  "period_days": 12,
+  "warn_days": 1,
+  "wave_interval_ticks": 600,
+  "hushan_cost_per_beast": 5.0,
+  "boss_realm_cap": 41,
+  "threats": [
+    {
+      "id": "xiao_gu",
+      "name": "小股来犯",
+      "weight": 40,
+      "min_level": 0,
+      "waves": 3,
+      "per_wave": 4,
+      "boss": false
+    },
+    {
+      "id": "lai_fan",
+      "name": "兽潮来袭",
+      "weight": 30,
+      "min_level": 1,
+      "waves": 5,
+      "per_wave": 6,
+      "boss": false
+    },
+    {
+      "id": "da_ju",
+      "name": "大举兽潮",
+      "weight": 18,
+      "min_level": 2,
+      "waves": 7,
+      "per_wave": 8,
+      "boss": false
+    },
+    {
+      "id": "qing_chao",
+      "name": "倾巢而出",
+      "weight": 10,
+      "min_level": 3,
+      "waves": 9,
+      "per_wave": 10,
+      "boss": true
+    },
+    {
+      "id": "tian_zai",
+      "name": "天灾降临",
+      "weight": 2,
+      "min_level": 5,
+      "waves": 12,
+      "per_wave": 12,
+      "boss": true
+    }
+  ],
+  "__version": "0.1.0"
+}

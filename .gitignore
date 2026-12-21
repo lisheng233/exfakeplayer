@@ -1,0 +1,11 @@
+build/
+.gradle/
+*.log
+.idea/
+run/world/
+run/logs/
+run/crash-reports/
+run/exfakeplayer/scripts/results/
+run/exfakeplayer/dumps/
+run/exfakeplayer/renders/
+runClient/

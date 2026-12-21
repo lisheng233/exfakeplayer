@@ -1,0 +1,86 @@
+{
+  "capacity": {
+    "base": 100.0,
+    "all_attributes_scale": 1.0,
+    "min": 1.0,
+    "hp_weight": 0.4,
+    "atk_weight": 10.0,
+    "def_weight": 5.0
+  },
+  "sources": {
+    "xiesui_attack": {
+      "multiplier": 0.05
+    },
+    "kill_xiesui": {
+      "multiplier": 1.0
+    },
+    "polluted_area": {
+      "base_points": 3.0,
+      "multiplier": 1.0
+    },
+    "polluted_block": {
+      "base_points": 9.0,
+      "multiplier": 1.0
+    },
+    "polluted_fluid": {
+      "base_points": 3.0,
+      "multiplier": 1.0,
+      "source_multiplier": 3.0
+    },
+    "full_self_pollute": {
+      "base_points": 32.0,
+      "multiplier": 1.0
+    }
+  },
+  "thresholds": {
+    "30": {
+      "fail_rate": 0.10,
+      "heal_reduction": 0.20,
+      "vision": "light"
+    },
+    "60": {
+      "fail_rate": 0.25,
+      "heal_reduction": 0.50,
+      "vision": "medium"
+    },
+    "90": {
+      "fail_rate": 0.40,
+      "heal_reduction": 0.80,
+      "vision": "severe",
+      "damage_per_second": 0.01
+    }
+  },
+  "full": {
+    "pollute_radius": 5,
+    "pollute_chance_per_5s": 0.10,
+    "death_radius": 8,
+    "death_points_multiplier": 2
+  },
+  "purify": {
+    "gongde_per_point": 9.0,
+    "yihuo_damage_multiplier": 0.1,
+    "yihuo_self_damage_percent": 0.5,
+    "natural_coefficient": 0.001,
+    "full_natural_coefficient": 0.0005,
+    "manual_lingli_cost": 10.0
+  },
+  "spirit_shield": {
+    "enabled": true,
+    "offset_percent_per_realm": 5.0,
+    "max_offset_percent": 55.0,
+    "power_per_point_base": 10.0,
+    "power_per_point_per_realm": 5.0
+  },
+  "hud_warning_threshold": 80,
+  "yihuo_auto_stop_hp_percent": 0.20,
+  "demonic": {
+    "resistance_multiplier": 2.0,
+    "natural_decay_multiplier": 0.3333
+  },
+  "zhenzhai": {
+    "radius": 7,
+    "interval_ticks": 100,
+    "max_blocks": 1000
+  },
+  "__version": "0.1.0"
+}

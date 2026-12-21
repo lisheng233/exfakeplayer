@@ -1,0 +1,37 @@
+{
+  "min_level": 3,
+  "spawn_chance_per_day": 0.10,
+  "max_per_dimension": 6,
+  "shield_hp_formula": "table_hp_sum * level^2 * difficulty_coefficient",
+  "hp_table_scale": 1.0,
+  "guardian_attribute_ratio": {
+    "min": 0.8,
+    "max": 1.2
+  },
+  "guardian_spawn_interval_ticks": 200,
+  "guardian_spawn_count": 2,
+  "pollution": {
+    "base_chance": 0.02,
+    "interval_ticks": 20,
+    "radius": 3,
+    "level_bonus_per_level": 0.1
+  },
+  "destruction": {
+    "normal_attack": 0.10,
+    "zhenhui_fabao": 1.0,
+    "purify_array_dps": 0.02,
+    "lingli_attack": 0.50
+  },
+  "retaliation": {
+    "weihua_percent": 3.0,
+    "weihua_points": 3.0,
+    "reflect_damage_percent": 60.0,
+    "reflect_chance_per_difficulty": 0.5,
+    "spawn_min": 1,
+    "spawn_max": 12,
+    "spawn_chance_per_lost_percent": 20.0,
+    "spawn_cooldown_ticks": 20
+  },
+  "broadcast_on_spawn": true,
+  "__version": "0.1.0"
+}

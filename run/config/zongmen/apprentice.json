@@ -1,0 +1,9 @@
+{
+  "_说明": "拜师规则；师父对徒弟的修炼加成在 cultivation.json 的 shifu_bonus",
+  "base": 0.25,
+  "jingjie_gap_bonus": 0.15,
+  "max_tudi": 3,
+  "cooldown_ticks": 24000,
+  "tudi_gongxian_share": 0.1,
+  "__version": "0.1.0"
+}

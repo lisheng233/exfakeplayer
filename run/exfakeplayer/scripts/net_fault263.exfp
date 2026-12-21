@@ -1,0 +1,46 @@
+# 26.3 network fault injection + reconnect regression (no client required)
+despawn net_bot
+spawn net_bot
+wait 20
+server gamemode creative net_bot
+server fill 161 74 161 174 74 174 minecraft:stone
+server fill 161 75 161 174 77 174 minecraft:air
+net_bot move 163.5 75 163.5
+wait 10
+net_bot op true
+
+# container: chest with 3 diamonds
+server setblock 165 75 163 minecraft:stone
+server setblock 165 76 163 minecraft:chest
+net_bot containerset 165 76 163 0 minecraft:diamond 3
+assert container 165 76 163 0 minecraft:diamond
+
+# delay + jitter + reorder: teleport and chest opening still sync
+net_bot net delay 2 2
+net_bot net reorder on
+net_bot move 164.5 75 163.5
+wait 10
+net_bot openblock 165 76 163
+wait 10
+net_bot assert menu Chest
+assert container 165 76 163 0 minecraft:diamond
+net_bot close
+net_bot net clear
+net_bot assert pos 164.5 75 163.5 0.6
+
+# reconnect: inventory (playerdata) and container state persist
+net_bot creativegive minecraft:emerald 5
+wait 5
+net_bot reconnect
+wait 20
+net_bot assert inv minecraft:emerald 5
+assert container 165 76 163 0 minecraft:diamond
+net_bot openblock 165 76 163
+wait 10
+net_bot assert menu Chest
+assert container 165 76 163 0 minecraft:diamond
+net_bot close
+
+server setblock 165 76 163 minecraft:air
+despawn net_bot
+say net fault 263 done

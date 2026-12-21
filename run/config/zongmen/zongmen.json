@@ -1,0 +1,21 @@
+{
+  "_说明": "原初宗门全局配置；所有时长单位为 tick（24000 tick = 1 游戏天 = 20 分钟）",
+  "donate_base_per_point": 1000,
+  "hate_per_kill": 50,
+  "hate_per_hit": 5,
+  "hate_max": 1000,
+  "modao_ferocious_threshold": 10,
+  "hate_decay_per_day": 10,
+  "hate_attack_threshold": 100,
+  "join_hate_divisor": 200.0,
+  "loyalty_salary_gain": 1,
+  "loyalty_no_salary_loss": 5,
+  "loyalty_quit_days": 3,
+  "sanxiu_cooldown_ticks": 24000,
+  "zongzhu_buffer_ticks": 24000,
+  "max_fuzongzhu": 2,
+  "wild_max_level": "yiliu",
+  "create_min_jingjie": 9,
+  "npc_salary_requires_treasury": false,
+  "__version": "0.1.0"
+}

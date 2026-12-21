@@ -1,0 +1,262 @@
+{
+  "block_01": [
+    {
+      "inputSlot": 0,
+      "requiredCount": 3,
+      "lingshiLevel": 1,
+      "outputs": [
+        "fabaokuozhan:cailiao11",
+        "fabaokuozhan:caiitem02",
+        "fabaokuozhan:cailiao91",
+        "fabaokuozhan:cailiao94",
+        "fabaokuozhan:hantie",
+        "fabaokuozhan:diyan"
+      ]
+    },
+    {
+      "inputSlot": 1,
+      "requiredCount": 4,
+      "lingshiLevel": 2,
+      "outputs": [
+        "yvanchuxiuzhenfulu:cailiao_34",
+        "yvanchuxiuzhenfulu:cailiao_32",
+        "fabaokuozhan:cailiao92",
+        "fabaokuozhan:cailiao12",
+        "fabaokuozhan:cailiao13",
+        "fabaokuozhan:leiming",
+        "fabaokuozhan:chiyan"
+      ]
+    },
+    {
+      "inputSlot": 2,
+      "requiredCount": 4,
+      "lingshiLevel": 3,
+      "outputs": [
+        "fabaokuozhan:cailiao14",
+        "fabaokuozhan:cailiao15",
+        "fabaokuozhan:cailiao93",
+        "fabaokuozhan:caiitem03",
+        "fabaokuozhan:ziyin",
+        "fabaokuozhan:xuanbing"
+      ]
+    },
+    {
+      "inputSlot": 3,
+      "requiredCount": 4,
+      "lingshiLevel": 4,
+      "outputs": [
+        "fabaokuozhan:cailiao16",
+        "fabaokuozhan:cailiao17",
+        "yvanchuyaoshou:caientity_0101",
+        "fabaokuozhan:fengjing",
+        "fabaokuozhan:xingchen",
+        "fabaokuozhan:zhenhun"
+      ]
+    },
+    {
+      "inputSlot": 4,
+      "requiredCount": 4,
+      "lingshiLevel": 5,
+      "outputs": [
+        "fabaokuozhan:cailiao18",
+        "fabaokuozhan:cailiao19",
+        "yvanchuyaoshou:caientity_0401",
+        "fabaokuozhan:caiitem04",
+        "fabaokuozhan:liuli",
+        "fabaokuozhan:moyuan",
+        "fabaokuozhan:yuehua"
+      ]
+    },
+    {
+      "inputSlot": 5,
+      "requiredCount": 6,
+      "lingshiLevel": 6,
+      "outputs": [
+        "fabaokuozhan:cailiao20",
+        "fabaokuozhan:cailiao21",
+        "yvanchuyaoshou:caientity_0301",
+        "fabaokuozhan:youming",
+        "fabaokuozhan:taixu"
+      ]
+    },
+    {
+      "inputSlot": 6,
+      "requiredCount": 6,
+      "lingshiLevel": 7,
+      "outputs": [
+        "fabaokuozhan:cailiao22",
+        "fabaokuozhan:cailian23",
+        "yvanchuxiuzhen:caiitem_05",
+        "fabaokuozhan:longxue"
+      ]
+    },
+    {
+      "inputSlot": 7,
+      "requiredCount": 8,
+      "lingshiLevel": 8,
+      "outputs": [
+        "fabaokuozhan:cailiao24",
+        "fabaokuozhan:cailiao25",
+        "fabaokuozhan:hundun"
+      ]
+    },
+    {
+      "inputSlot": 8,
+      "requiredCount": 10,
+      "lingshiLevel": 9,
+      "outputs": [
+        "fabaokuozhan:cailiao26",
+        "yvanchuyaoshou:caientity_0201"
+      ]
+    }
+  ],
+  "block_03": [
+    {
+      "inputSlot": 0,
+      "requiredCount": 8,
+      "lingshiLevel": 1,
+      "outputs": [
+        "yvanchuyaoshou:yaodan_0101",
+        "yvanchuyaoshou:yaodan_0201",
+        "yvanchuyaoshou:yaodan_0301",
+        "yvanchuyaoshou:yaodan_0401",
+        "yvanchuyaoshou:yaodan_0501"
+      ]
+    },
+    {
+      "inputSlot": 0,
+      "requiredCount": 8,
+      "lingshiLevel": 2,
+      "outputs": [
+        "yvanchuyaoshou:yaodan_0102",
+        "yvanchuyaoshou:yaodan_0202",
+        "yvanchuyaoshou:yaodan_0302",
+        "yvanchuyaoshou:yaodan_0402",
+        "yvanchuyaoshou:yaodan_0502"
+      ]
+    },
+    {
+      "inputSlot": 0,
+      "requiredCount": 8,
+      "lingshiLevel": 3,
+      "outputs": [
+        "yvanchuyaoshou:yaodan_0103",
+        "yvanchuyaoshou:yaodan_0203",
+        "yvanchuyaoshou:yaodan_0303",
+        "yvanchuyaoshou:yaodan_0403",
+        "yvanchuyaoshou:yaodan_0503"
+      ]
+    },
+    {
+      "inputSlot": 0,
+      "requiredCount": 8,
+      "lingshiLevel": 4,
+      "outputs": [
+        "yvanchuyaoshou:yaodan_0104",
+        "yvanchuyaoshou:yaodan_0204",
+        "yvanchuyaoshou:yaodan_0304",
+        "yvanchuyaoshou:yaodan_0404",
+        "yvanchuyaoshou:yaodan_0504"
+      ]
+    },
+    {
+      "inputSlot": 0,
+      "requiredCount": 8,
+      "lingshiLevel": 5,
+      "outputs": [
+        "yvanchuyaoshou:yaodan_0105",
+        "yvanchuyaoshou:yaodan_0205",
+        "yvanchuyaoshou:yaodan_0305",
+        "yvanchuyaoshou:yaodan_0405",
+        "yvanchuyaoshou:yaodan_0505"
+      ]
+    },
+    {
+      "inputSlot": 0,
+      "requiredCount": 8,
+      "lingshiLevel": 6,
+      "outputs": [
+        "yvanchuyaoshou:yaodan_0106",
+        "yvanchuyaoshou:yaodan_0206",
+        "yvanchuyaoshou:yaodan_0306",
+        "yvanchuyaoshou:yaodan_0406",
+        "yvanchuyaoshou:yaodan_0506"
+      ]
+    },
+    {
+      "inputSlot": 0,
+      "requiredCount": 8,
+      "lingshiLevel": 7,
+      "outputs": [
+        "yvanchuyaoshou:yaodan_0107",
+        "yvanchuyaoshou:yaodan_0207",
+        "yvanchuyaoshou:yaodan_0307",
+        "yvanchuyaoshou:yaodan_0407",
+        "yvanchuyaoshou:yaodan_0507"
+      ]
+    },
+    {
+      "inputSlot": 0,
+      "requiredCount": 8,
+      "lingshiLevel": 8,
+      "outputs": [
+        "yvanchuyaoshou:yaodan_0108",
+        "yvanchuyaoshou:yaodan_0208",
+        "yvanchuyaoshou:yaodan_0308",
+        "yvanchuyaoshou:yaodan_0408",
+        "yvanchuyaoshou:yaodan_0508"
+      ]
+    },
+    {
+      "inputSlot": 0,
+      "requiredCount": 8,
+      "lingshiLevel": 9,
+      "outputs": [
+        "yvanchuyaoshou:yaodan_0109",
+        "yvanchuyaoshou:yaodan_0209",
+        "yvanchuyaoshou:yaodan_0309",
+        "yvanchuyaoshou:yaodan_0409",
+        "yvanchuyaoshou:yaodan_0509"
+      ]
+    }
+  ],
+  "block_04": [
+    {
+      "inputSlot": 0,
+      "requiredCount": 16,
+      "lingshiLevel": 3,
+      "outputs": [
+        "yvanchujiguan:gongfa01",
+        "yvanchujiguan:gongfa02",
+        "yvanchujiguan:gongfa03",
+        "yvanchujiguan:gongfa04",
+        "yvanchujiguan:gongfa05"
+      ]
+    },
+    {
+      "inputSlot": 0,
+      "requiredCount": 16,
+      "lingshiLevel": 6,
+      "outputs": [
+        "yvanchujiguan:gongfa06",
+        "yvanchujiguan:gongfa07",
+        "yvanchujiguan:gongfa08",
+        "yvanchujiguan:gongfa09",
+        "yvanchujiguan:gongfa10"
+      ]
+    },
+    {
+      "inputSlot": 0,
+      "requiredCount": 16,
+      "lingshiLevel": 9,
+      "outputs": [
+        "yvanchujiguan:caiitem09",
+        "yvanchujiguan:caiitem10",
+        "yvanchujiguan:caiitem11",
+        "yvanchujiguan:caiitem12",
+        "yvanchujiguan:caiitem13"
+      ]
+    }
+  ],
+  "__version": "0.1.0"
+}

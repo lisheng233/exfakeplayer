@@ -1,0 +1,116 @@
+# 26.3 Fabric full action regression
+despawn bot
+server kill @e[tag=trg]
+server kill @e[tag=trash]
+wait 2
+spawn bot
+server gamemode creative bot
+wait 20
+server fill 161 74 161 174 74 174 minecraft:stone
+server fill 161 75 161 174 77 174 minecraft:air
+wait 5
+bot move 164.5 75 164.5
+wait 15
+bot assert alive
+
+# look + move (hold forward)
+bot look 0 0
+wait 2
+bot key hold forward 10
+wait 25
+capture z1 bot z
+assert var z1 > 164.6
+
+# jump + sneak
+bot key tap jump
+wait 10
+bot sneak on
+wait 3
+bot sneak off
+
+# mine a block through real digging packets
+server setblock 162 75 166 minecraft:stone
+wait 2
+bot mine 162 75 166
+waituntil block 162 75 166 minecraft:air timeout 120
+assert block 162 75 166 minecraft:air
+
+# chest: containerset + blockdata merge + openblock + menuslot + shift click + close
+bot move 163.5 75 167.5
+wait 5
+server setblock 163 75 169 minecraft:chest
+wait 2
+bot containerset 163 75 169 0 minecraft:diamond 2
+bot lookat 163.5 75.5 169.5
+bot useon 163 75 169
+wait 5
+bot assert menu Chest
+bot assert menuslot 0 minecraft:diamond
+bot click 0 shift
+wait 3
+assert container 163 75 169 0 empty
+bot assert inv minecraft:diamond 2
+bot close
+bot assert menu Inventory
+
+# blockdata merge (brewing stand: BrewTime is a real block-entity NBT key)
+server setblock 165 75 167 minecraft:brewing_stand
+wait 2
+bot blockdata merge 165 75 167 {BrewTime:123}
+capture bt block 165 75 167 BrewTime
+assert var bt 123
+server setblock 165 75 167 minecraft:air
+
+# entity summon + attack + effect capture
+bot move 164.5 75 165.5
+wait 5
+server summon minecraft:husk 164.5 75 164.5 {NoAI:1b,Silent:1b,Tags:["trg"],PersistenceRequired:1b}
+wait 5
+capture z0 e:@e[tag=trg,limit=1] health
+bot lookat 164.5 76.0 164.5
+bot attack nearest
+wait 3
+capture z1 e:@e[tag=trg,limit=1] health
+assert var z1 < ${z0}
+server effect give bot minecraft:speed 200 1
+wait 3
+capture spd e:@p[name=bot,limit=1] effect:minecraft:speed
+assert var spd > 0
+capture spda e:@p[name=bot,limit=1] effectamp:minecraft:speed
+assert var spda 1
+assert entity @e[tag=trg,limit=1] exists
+assert entity @e[tag=none_such_tag,limit=1] notexists
+
+# chat
+bot chat hello_from_263
+wait 2
+bot assert chat hello_from_263
+
+# random control
+bot random seed 12345
+bot random next 0.9
+
+# net fault + clear
+bot net delay 2 1
+bot net reorder on
+bot net status
+bot net clear
+
+# fixture + cleanup
+bot fixture arena 4
+server summon minecraft:pig 164.5 75 164.5 {Tags:["trash"],NoAI:1b}
+wait 2
+bot cleanup entities tag:trash
+assert entity @e[tag=trash,limit=1] notexists
+bot cleanup blocks 161 75 161 164 76 164
+assert block 162 75 164 minecraft:air
+
+# reconnect keeps inventory (playerdata)
+bot reconnect
+wait 15
+bot assert alive
+bot assert inv minecraft:diamond 2
+
+server kill @e[tag=trg]
+say full263 done
+despawn bot

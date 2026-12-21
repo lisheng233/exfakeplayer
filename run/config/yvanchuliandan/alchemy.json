@@ -1,0 +1,17 @@
+{
+  "mode": "simple",
+  "complex": {
+    "jun_weight": 1.0,
+    "chen_weight": 0.55,
+    "zuo_weight": 0.35,
+    "shi_weight": 0.2,
+    "level_gap_penalty": 0.15,
+    "resistance_window_seconds": 600,
+    "resistance_per_stack": 0.25,
+    "resistance_max_stacks": 8,
+    "synergy_bonus": 0.1,
+    "conflict_penalty": 0.15,
+    "opposite_penalty": 0.35
+  },
+  "__version": "unknown"
+}

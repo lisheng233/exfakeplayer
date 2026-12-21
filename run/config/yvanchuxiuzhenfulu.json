@@ -1,0 +1,1696 @@
+{
+  "version": 1,
+  "fulu": [
+    {
+      "id": "fulu_01",
+      "name": "灵光符",
+      "tier": 1,
+      "lore": "一级符箓",
+      "kind": "projectile",
+      "model": "yvanchuxiuzhenfulu:fulu_07",
+      "demonic_only": false,
+      "recipe": {
+        "materials": [
+          {
+            "item": "minecraft:glowstone_dust",
+            "count": 1
+          },
+          {
+            "item": "minecraft:white_dye",
+            "count": 1
+          },
+          {
+            "item": "minecraft:glowstone_dust",
+            "count": 1
+          }
+        ]
+      },
+      "effects": [
+        {
+          "type": "none"
+        }
+      ],
+      "projectile": {
+        "damage": 1.0,
+        "knockback": 0,
+        "crit": false,
+        "power": 1.0,
+        "velocity": 2.0,
+        "inaccuracy": 12.0,
+        "on_hit_block": [],
+        "on_hit_entity": [],
+        "params": {
+          "effect_duration": 2400,
+          "effect_amplifier": 1
+        }
+      }
+    },
+    {
+      "id": "fulu_02",
+      "name": "丝缕缠符",
+      "tier": 1,
+      "lore": "一级符箓",
+      "kind": "projectile",
+      "model": "yvanchuxiuzhenfulu:fulu_07",
+      "demonic_only": false,
+      "recipe": {
+        "materials": [
+          {
+            "item": "minecraft:string",
+            "count": 1
+          },
+          {
+            "item": "minecraft:feather",
+            "count": 1
+          },
+          {
+            "item": "minecraft:string",
+            "count": 1
+          }
+        ]
+      },
+      "effects": [
+        {
+          "type": "none"
+        }
+      ],
+      "projectile": {
+        "damage": 2.0,
+        "knockback": 0,
+        "crit": false,
+        "power": 1.0,
+        "velocity": 2.0,
+        "inaccuracy": 12.0,
+        "on_hit_block": [],
+        "on_hit_entity": [],
+        "params": {
+          "effect_duration": 1200,
+          "effect_amplifier": 2
+        }
+      }
+    },
+    {
+      "id": "fulu_03",
+      "name": "神行符",
+      "tier": 2,
+      "lore": "二级符箓",
+      "kind": "simple",
+      "model": "yvanchuxiuzhenfulu:fulu_07",
+      "demonic_only": false,
+      "recipe": {
+        "materials": [
+          {
+            "item": "minecraft:sugar",
+            "count": 4
+          },
+          {
+            "item": "minecraft:gold_nugget",
+            "count": 1
+          },
+          {
+            "item": "minecraft:sugar",
+            "count": 4
+          }
+        ]
+      },
+      "effects": [
+        {
+          "type": "mob_effect",
+          "target": "self",
+          "amplifier": 3,
+          "duration": 1200,
+          "effect": "minecraft:speed"
+        }
+      ]
+    },
+    {
+      "id": "fulu_04",
+      "name": "起爆符",
+      "tier": 2,
+      "lore": "二级符箓",
+      "kind": "projectile",
+      "model": "yvanchuxiuzhenfulu:fulu_07",
+      "demonic_only": false,
+      "recipe": {
+        "materials": [
+          {
+            "item": "minecraft:gunpowder",
+            "count": 1
+          },
+          {
+            "item": "minecraft:tnt",
+            "count": 1
+          },
+          {
+            "item": "minecraft:gunpowder",
+            "count": 1
+          }
+        ]
+      },
+      "effects": [],
+      "projectile": {
+        "damage": 12.0,
+        "knockback": 1,
+        "crit": false,
+        "power": 1.0,
+        "velocity": 2.0,
+        "inaccuracy": 12.0,
+        "on_hit_block": [],
+        "on_hit_entity": [],
+        "params": {
+          "explosion_radius": 6
+        }
+      }
+    },
+    {
+      "id": "fulu_05",
+      "name": "落雷符",
+      "tier": 2,
+      "lore": "二级符箓",
+      "kind": "projectile",
+      "model": "yvanchuxiuzhenfulu:fulu_07",
+      "demonic_only": false,
+      "color": "green",
+      "recipe": {
+        "materials": [
+          {
+            "item": "yvanchuxiuzhen:cailiaolingshi_02",
+            "count": 1
+          },
+          {
+            "item": "minecraft:iron_ingot",
+            "count": 2
+          },
+          {
+            "item": "yvanchuxiuzhen:cailiaolingshi_02",
+            "count": 1
+          }
+        ]
+      },
+      "effects": [
+        {
+          "type": "none"
+        }
+      ],
+      "projectile": {
+        "damage": 12.0,
+        "knockback": 0,
+        "crit": false,
+        "power": 1.0,
+        "velocity": 2.0,
+        "inaccuracy": 12.0,
+        "on_hit_block": [
+          {
+            "type": "lightning",
+            "count": 5,
+            "radius": 2
+          },
+          {
+            "type": "transform_block",
+            "radius": 1,
+            "to": "yvanchuxiuzhenfulu:fangkuai_10501",
+            "from": "yvanchuxiuzhenfulu:fangkuai_10401"
+          }
+        ],
+        "on_hit_entity": [
+          {
+            "type": "lightning",
+            "count": 5,
+            "radius": 2
+          }
+        ],
+        "params": {}
+      }
+    },
+    {
+      "id": "fulu_06",
+      "name": "连爆符",
+      "tier": 3,
+      "lore": "三级符箓",
+      "kind": "simple",
+      "model": "yvanchuxiuzhenfulu:fulu_07",
+      "demonic_only": false,
+      "recipe": {
+        "materials": [
+          {
+            "item": "fabaokuozhan:cailiao9101",
+            "count": 4,
+            "nbt": {
+              "cailiao": 91
+            }
+          },
+          {
+            "item": "minecraft:tnt",
+            "count": 1
+          },
+          {
+            "item": "fabaokuozhan:cailiao9101",
+            "count": 4,
+            "nbt": {
+              "cailiao": 91
+            }
+          }
+        ]
+      },
+      "effects": [
+        {
+          "type": "none"
+        }
+      ]
+    },
+    {
+      "id": "fulu_07",
+      "name": "血遁符",
+      "tier": 3,
+      "lore": "三级符箓",
+      "kind": "simple",
+      "model": "yvanchuxiuzhenfulu:fulu_07",
+      "demonic_only": false,
+      "recipe": {
+        "materials": [
+          {
+            "item": "fabaokuozhan:caiitem04",
+            "count": 1,
+            "nbt": {
+              "caiitem": 4
+            }
+          },
+          {
+            "item": "yvanchuxiuzhenfulu:fulu_03",
+            "count": 1
+          },
+          {
+            "item": "yvanchuxiuzhenfulu:caiitem_01",
+            "count": 4,
+            "nbt": {
+              "caiitem": 1
+            }
+          }
+        ]
+      },
+      "effects": [
+        {
+          "type": "mob_effect",
+          "target": "self",
+          "amplifier": 9,
+          "duration": 400,
+          "effect": "minecraft:speed"
+        },
+        {
+          "type": "conditional_heal",
+          "target": "self",
+          "condition": "health_above",
+          "heal": -4,
+          "threshold": 5
+        }
+      ]
+    },
+    {
+      "id": "fulu_08",
+      "name": "纵横火符",
+      "tier": 3,
+      "lore": "三级符箓",
+      "kind": "projectile",
+      "model": "yvanchuxiuzhenfulu:fulu_07",
+      "demonic_only": false,
+      "recipe": {
+        "materials": [
+          {
+            "item": "fabaokuozhan:cailiao93",
+            "count": 1,
+            "nbt": {
+              "cailiao": 93
+            }
+          },
+          {
+            "item": "yvanchuxiuzhen:cailiaolingshi_03",
+            "count": 1
+          },
+          {
+            "item": "fabaokuozhan:cailiao93",
+            "count": 1,
+            "nbt": {
+              "cailiao": 93
+            }
+          }
+        ]
+      },
+      "effects": [
+        {
+          "type": "none"
+        }
+      ],
+      "projectile": {
+        "damage": 20.0,
+        "knockback": 0,
+        "crit": false,
+        "power": 1.0,
+        "velocity": 2.0,
+        "inaccuracy": 12.0,
+        "on_hit_block": [],
+        "on_hit_entity": [],
+        "params": {
+          "fire_arm": 5,
+          "fire_ring_radius": 3
+        }
+      }
+    },
+    {
+      "id": "fulu_09",
+      "name": "盾甲符",
+      "tier": 4,
+      "lore": "四级符箓",
+      "kind": "simple",
+      "model": "yvanchuxiuzhenfulu:fulu_07",
+      "demonic_only": false,
+      "recipe": {
+        "materials": [
+          {
+            "item": "fabaokuozhan:cailiao17",
+            "count": 1,
+            "nbt": {
+              "cailiao": 17
+            }
+          },
+          {
+            "item": "yvanchuxiuzhen:cailiaolingshi_04",
+            "count": 1
+          },
+          {
+            "item": "fabaokuozhan:cailiao17",
+            "count": 1,
+            "nbt": {
+              "cailiao": 17
+            }
+          }
+        ]
+      },
+      "effects": [
+        {
+          "type": "mob_effect",
+          "target": "self",
+          "amplifier": 9,
+          "duration": 400,
+          "effect": "minecraft:absorption"
+        },
+        {
+          "type": "mob_effect",
+          "target": "self",
+          "amplifier": 3,
+          "duration": 400,
+          "effect": "minecraft:speed"
+        }
+      ]
+    },
+    {
+      "id": "fulu_10",
+      "name": "浮空符",
+      "tier": 4,
+      "lore": "四级符箓",
+      "kind": "projectile",
+      "model": "yvanchuxiuzhenfulu:fulu_07",
+      "demonic_only": false,
+      "recipe": {
+        "materials": [
+          {
+            "item": "yvanchuxiuzhenfulu:cailiao_34",
+            "count": 2,
+            "nbt": {
+              "cailiao": 34
+            }
+          },
+          {
+            "item": "yvanchuxiuzhen:cailiaolingshi_04",
+            "count": 1
+          },
+          {
+            "item": "yvanchuxiuzhenfulu:cailiao_34",
+            "count": 2,
+            "nbt": {
+              "cailiao": 34
+            }
+          }
+        ]
+      },
+      "effects": [],
+      "projectile": {
+        "damage": 25.0,
+        "knockback": 0,
+        "crit": false,
+        "power": 1.0,
+        "velocity": 2.0,
+        "inaccuracy": 12.0,
+        "on_hit_block": [],
+        "on_hit_entity": [],
+        "params": {
+          "float_radius": 6,
+          "collide_damage": 25,
+          "collide_push_up": 2.0
+        }
+      }
+    },
+    {
+      "id": "fulu_11",
+      "name": "晶牢符",
+      "tier": 4,
+      "lore": "四级符箓",
+      "kind": "projectile",
+      "model": "yvanchuxiuzhenfulu:fulu_07",
+      "demonic_only": false,
+      "recipe": {
+        "materials": [
+          {
+            "item": "minecraft:packed_ice",
+            "count": 1
+          },
+          {
+            "item": "yvanchuxiuzhen:cailiaolingshi_04",
+            "count": 1
+          },
+          {
+            "item": "minecraft:packed_ice",
+            "count": 1
+          }
+        ]
+      },
+      "effects": [],
+      "projectile": {
+        "damage": 32.0,
+        "knockback": 0,
+        "crit": false,
+        "power": 1.0,
+        "velocity": 2.0,
+        "inaccuracy": 12.0,
+        "on_hit_block": [],
+        "on_hit_entity": [],
+        "params": {}
+      }
+    },
+    {
+      "id": "fulu_12",
+      "name": "精血符",
+      "tier": 5,
+      "lore": "五级符箓",
+      "kind": "simple",
+      "model": "yvanchuxiuzhenfulu:fulu_07",
+      "demonic_only": false,
+      "recipe": {
+        "materials": [
+          {
+            "item": "fabaokuozhan:caiitem04",
+            "count": 1,
+            "nbt": {
+              "caiitem": 4
+            }
+          },
+          {
+            "item": "yvanchuxiuzhen:cailiaolingshi_05",
+            "count": 1
+          },
+          {
+            "item": "yvanchuxiuzhen:cailiaolingshi_05",
+            "count": 1
+          }
+        ]
+      },
+      "effects": [
+        {
+          "type": "conditional_heal",
+          "target": "self",
+          "condition": "health_below",
+          "heal": 20,
+          "message": "精血符被激活了！",
+          "threshold": 4
+        }
+      ]
+    },
+    {
+      "id": "fulu_13",
+      "name": "惊庭五雷符",
+      "tier": 5,
+      "lore": "五级符箓",
+      "kind": "projectile",
+      "model": "yvanchuxiuzhenfulu:fulu_07",
+      "demonic_only": false,
+      "recipe": {
+        "materials": [
+          {
+            "item": "yvanchuxiuzhenfulu:fulu_05",
+            "count": 1
+          },
+          {
+            "item": "yvanchuxiuzhen:cailiaolingshi_05",
+            "count": 1
+          },
+          {
+            "item": "yvanchuxiuzhenfulu:fulu_05",
+            "count": 1
+          }
+        ]
+      },
+      "effects": [
+        {
+          "type": "none"
+        }
+      ],
+      "projectile": {
+        "damage": 64.0,
+        "knockback": 0,
+        "crit": false,
+        "power": 1.0,
+        "velocity": 2.0,
+        "inaccuracy": 12.0,
+        "on_hit_block": [],
+        "on_hit_entity": [],
+        "params": {
+          "lightning_lifetime": 30,
+          "lightning_strike_range": 10.0
+        }
+      }
+    },
+    {
+      "id": "fulu_14",
+      "name": "铁甲符",
+      "tier": 5,
+      "lore": "五级符箓",
+      "kind": "projectile",
+      "model": "yvanchuxiuzhenfulu:fulu_07",
+      "demonic_only": false,
+      "recipe": {
+        "materials": [
+          {
+            "item": "minecraft:iron_block",
+            "count": 4
+          },
+          {
+            "item": "yvanchuxiuzhen:cailiaolingshi_05",
+            "count": 1
+          },
+          {
+            "item": "minecraft:iron_block",
+            "count": 4
+          }
+        ]
+      },
+      "effects": [
+        {
+          "type": "mob_effect",
+          "target": "self",
+          "amplifier": 4,
+          "duration": 2400,
+          "effect": "minecraft:resistance"
+        }
+      ],
+      "projectile": {
+        "damage": 50.0,
+        "knockback": 0,
+        "crit": false,
+        "power": 1.0,
+        "velocity": 2.0,
+        "inaccuracy": 12.0,
+        "on_hit_block": [],
+        "on_hit_entity": [],
+        "params": {
+          "golem_count": 4,
+          "golem_health": 300,
+          "golem_attack": 20,
+          "golem_armor": 20,
+          "golem_armor_toughness": 1,
+          "golem_knockback_resistance": 1,
+          "golem_follow_range": 32,
+          "golem_defense": 10
+        }
+      }
+    },
+    {
+      "id": "fulu_15",
+      "name": "大树界符",
+      "tier": 6,
+      "lore": "六级符箓",
+      "kind": "projectile",
+      "model": "yvanchuxiuzhenfulu:fulu_07",
+      "demonic_only": false,
+      "recipe": {
+        "materials": [
+          {
+            "item": "minecraft:oak_sapling",
+            "count": 16
+          },
+          {
+            "item": "yvanchuxiuzhen:cailiaolingshi_06",
+            "count": 1
+          },
+          {
+            "item": "minecraft:oak_sapling",
+            "count": 16
+          }
+        ]
+      },
+      "effects": [
+        {
+          "type": "none"
+        }
+      ],
+      "projectile": {
+        "damage": 120.0,
+        "knockback": 0,
+        "crit": false,
+        "power": 1.0,
+        "velocity": 2.0,
+        "inaccuracy": 12.0,
+        "on_hit_block": [],
+        "on_hit_entity": [],
+        "params": {
+          "stage_count": 3,
+          "structure_y_offset": 0,
+          "stage_1_offset": 10,
+          "stage_2_offset": 16,
+          "stage_3_offset": 16
+        }
+      }
+    },
+    {
+      "id": "fulu_16",
+      "name": "神傀符",
+      "tier": 6,
+      "lore": "六级符箓",
+      "kind": "projectile",
+      "model": "yvanchuxiuzhenfulu:fulu_07",
+      "demonic_only": false,
+      "recipe": {
+        "materials": [
+          {
+            "item": "yvanchuxiuzhen:cailiaolingshi_06",
+            "count": 1
+          },
+          {
+            "item": "yvanchuxiuzhen:cailiaolingshi_06",
+            "count": 1
+          },
+          {
+            "item": "yvanchuxiuzhen:cailiaolingshi_06",
+            "count": 1
+          }
+        ]
+      },
+      "effects": [],
+      "projectile": {
+        "damage": 100.0,
+        "knockback": 0,
+        "crit": false,
+        "power": 1.0,
+        "velocity": 2.0,
+        "inaccuracy": 12.0,
+        "on_hit_block": [],
+        "on_hit_entity": [],
+        "params": {
+          "fulu16_add": 24,
+          "effect_duration": 600,
+          "effect_amplifier": 1,
+          "trigger_interval": 20,
+          "tick_damage": 60,
+          "push_up": 0.3,
+          "push_horizontal": 1.0
+        }
+      }
+    },
+    {
+      "id": "fulu_17",
+      "name": "大将军镇尸符",
+      "tier": 7,
+      "lore": "七级符箓",
+      "kind": "projectile",
+      "model": "yvanchuxiuzhenfulu:fulu_07",
+      "demonic_only": false,
+      "recipe": {
+        "materials": [
+          {
+            "item": "minecraft:dragon_breath",
+            "count": 1
+          },
+          {
+            "item": "yvanchuxiuzhen:cailiaolingshi_07",
+            "count": 1
+          },
+          {
+            "item": "yvanchuxiuzhenfulu:fulu_15",
+            "count": 1
+          }
+        ]
+      },
+      "effects": [
+        {
+          "type": "mob_effect",
+          "target": "self",
+          "amplifier": 1,
+          "duration": 30,
+          "effect": "yvanchuxiuzhenfulu:fulu_1701"
+        }
+      ],
+      "projectile": {
+        "damage": 160.0,
+        "knockback": 0,
+        "crit": false,
+        "power": 1.0,
+        "velocity": 2.0,
+        "inaccuracy": 12.0,
+        "on_hit_block": [],
+        "on_hit_entity": [],
+        "params": {
+          "area_radius": 10,
+          "self_slow_duration": 2400,
+          "self_slow_amplifier": 40,
+          "area_slow_duration": 60,
+          "area_slow_amplifier": 39
+        }
+      }
+    },
+    {
+      "id": "fulu_18",
+      "name": "神压符",
+      "tier": 7,
+      "lore": "七级符箓",
+      "kind": "projectile",
+      "model": "yvanchuxiuzhenfulu:fulu_07",
+      "demonic_only": false,
+      "recipe": {
+        "materials": [
+          {
+            "item": "minecraft:dragon_breath",
+            "count": 1
+          },
+          {
+            "item": "yvanchuxiuzhen:cailiaolingshi_07",
+            "count": 1
+          },
+          {
+            "item": "yvanchuxiuzhenfulu:fulu_29",
+            "count": 1
+          }
+        ]
+      },
+      "effects": [
+        {
+          "type": "none"
+        }
+      ],
+      "projectile": {
+        "damage": 180.0,
+        "knockback": 1,
+        "crit": false,
+        "power": 1.0,
+        "velocity": 2.0,
+        "inaccuracy": 12.0,
+        "on_hit_block": [],
+        "on_hit_entity": [],
+        "params": {
+          "damage_radius": 14,
+          "damage": 140,
+          "push_radius": 10,
+          "push_down": 7,
+          "effect_radius": 14,
+          "effect_duration": 1,
+          "effect_amplifier": 6
+        }
+      }
+    },
+    {
+      "id": "fulu_19",
+      "name": "神护符",
+      "tier": 7,
+      "lore": "七级符箓",
+      "kind": "simple",
+      "model": "yvanchuxiuzhenfulu:fulu_07",
+      "demonic_only": false,
+      "recipe": {
+        "materials": [
+          {
+            "item": "minecraft:gold_nugget",
+            "count": 8
+          },
+          {
+            "item": "yvanchuxiuzhen:cailiaolingshi_07",
+            "count": 1
+          },
+          {
+            "item": "yvanchuxiuzhenfulu:fulu_14",
+            "count": 1
+          }
+        ]
+      },
+      "effects": [
+        {
+          "type": "mob_effect",
+          "target": "self",
+          "amplifier": 4,
+          "duration": 2400,
+          "effect": "minecraft:saturation"
+        },
+        {
+          "type": "mob_effect",
+          "target": "self",
+          "amplifier": 69,
+          "duration": 2400,
+          "effect": "minecraft:regeneration"
+        },
+        {
+          "type": "mob_effect",
+          "target": "self",
+          "amplifier": 19,
+          "duration": 2400,
+          "effect": "minecraft:health_boost"
+        },
+        {
+          "type": "mob_effect",
+          "target": "self",
+          "amplifier": 4,
+          "duration": 2400,
+          "effect": "minecraft:resistance"
+        },
+        {
+          "type": "mob_effect",
+          "target": "self",
+          "amplifier": 69,
+          "duration": 2400,
+          "effect": "minecraft:strength"
+        },
+        {
+          "type": "mob_effect",
+          "target": "self",
+          "amplifier": 69,
+          "duration": 2400,
+          "effect": "minecraft:absorption"
+        }
+      ]
+    },
+    {
+      "id": "fulu_20",
+      "name": "替死符",
+      "tier": 7,
+      "lore": "七级符箓",
+      "kind": "passive",
+      "model": "yvanchuxiuzhenfulu:fulu_07",
+      "demonic_only": false,
+      "recipe": {
+        "materials": [
+          {
+            "item": "minecraft:golden_carrot",
+            "count": 2
+          },
+          {
+            "item": "yvanchuxiuzhen:cailiaolingshi_07",
+            "count": 1
+          },
+          {
+            "item": "yvanchuxiuzhenfulu:fulu_14",
+            "count": 1
+          }
+        ]
+      },
+      "effects": [
+        {
+          "type": "defense",
+          "target": "self",
+          "amount": 2000,
+          "duration": 100
+        },
+        {
+          "type": "mob_effect",
+          "target": "self",
+          "amplifier": 19,
+          "duration": 100,
+          "effect": "minecraft:absorption"
+        },
+        {
+          "type": "mob_effect",
+          "target": "self",
+          "amplifier": 2,
+          "duration": 100,
+          "effect": "minecraft:speed"
+        },
+        {
+          "type": "mob_effect",
+          "target": "self",
+          "amplifier": 4,
+          "duration": 100,
+          "effect": "minecraft:resistance"
+        }
+      ],
+      "passive": {
+        "enabled": true,
+        "condition": "health_below",
+        "threshold": 10.0,
+        "heal_to": 30.0,
+        "consume": true,
+        "interval": 20
+      }
+    },
+    {
+      "id": "fulu_21",
+      "name": "日月颠倒符",
+      "tier": 6,
+      "lore": "六级符箓",
+      "kind": "simple",
+      "model": "yvanchuxiuzhenfulu:fulu_07",
+      "demonic_only": false,
+      "recipe": {
+        "materials": [
+          {
+            "item": "fabaokuozhan:caiitem03",
+            "count": 1,
+            "nbt": {
+              "caiitem": 3
+            }
+          },
+          {
+            "item": "yvanchuxiuzhen:cailiaolingshi_06",
+            "count": 1
+          },
+          {
+            "item": "fabaokuozhan:caiitem03",
+            "count": 1,
+            "nbt": {
+              "caiitem": 3
+            }
+          }
+        ]
+      },
+      "effects": [
+        {
+          "type": "time_accelerate",
+          "msg_enable": "时间开始加速！",
+          "multiplier": 1,
+          "on_disable": "停止使用日月颠倒符",
+          "on_enable": "正在使用日月颠倒符",
+          "msg_disable": "时间流速恢复"
+        }
+      ]
+    },
+    {
+      "id": "fulu_22",
+      "name": "五鬼搬财符",
+      "tier": 6,
+      "lore": "六级符箓",
+      "kind": "simple",
+      "model": "yvanchuxiuzhenfulu:fulu_07",
+      "demonic_only": false,
+      "effects": [
+        {
+          "type": "random_drop",
+          "target": "self",
+          "items": [
+            {
+              "item": "minecraft:coal_block",
+              "weight": 166
+            },
+            {
+              "item": "minecraft:iron_block",
+              "weight": 34
+            },
+            {
+              "item": "minecraft:gold_block",
+              "weight": 25
+            },
+            {
+              "item": "minecraft:lapis_block",
+              "weight": 17
+            },
+            {
+              "item": "minecraft:diamond_block",
+              "weight": 10
+            },
+            {
+              "item": "minecraft:emerald_block",
+              "weight": 8
+            }
+          ],
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "fulu_23",
+      "name": "借命符",
+      "tier": 6,
+      "lore": "六级符箓",
+      "kind": "simple",
+      "model": "yvanchuxiuzhenfulu:fulu_07",
+      "demonic_only": false,
+      "recipe": {
+        "materials": [
+          {
+            "item": "minecraft:golden_carrot",
+            "count": 2
+          },
+          {
+            "item": "yvanchuxiuzhen:cailiaolingshi_06",
+            "count": 1
+          },
+          {
+            "item": "yvanchuxiuzhenfulu:fulu_14",
+            "count": 1
+          }
+        ]
+      },
+      "effects": [
+        {
+          "type": "clear_effects",
+          "target": "self",
+          "effects": [
+            "minecraft:slowness",
+            "minecraft:mining_fatigue",
+            "minecraft:nausea",
+            "minecraft:blindness",
+            "minecraft:hunger",
+            "minecraft:weakness",
+            "minecraft:poison",
+            "minecraft:wither",
+            "minecraft:levitation",
+            "minecraft:unluck"
+          ]
+        },
+        {
+          "type": "give_item",
+          "target": "self",
+          "item": "yvanchuxiuzhenfulu:fulu_2301",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "id": "fulu_2401",
+      "name": "龟息符",
+      "tier": 2,
+      "lore": "二级符箓",
+      "kind": "simple",
+      "model": "yvanchuxiuzhenfulu:fulu_07",
+      "demonic_only": false,
+      "recipe": {
+        "materials": [
+          {
+            "item": "minecraft:lapis",
+            "count": 1
+          },
+          {
+            "item": "yvanchuxiuzhen:cailiaolingshi_02",
+            "count": 1
+          },
+          {
+            "item": "minecraft:lapis",
+            "count": 1
+          }
+        ]
+      },
+      "effects": [
+        {
+          "type": "mob_effect",
+          "target": "self",
+          "amplifier": 4,
+          "duration": 4800,
+          "effect": "minecraft:water_breathing"
+        }
+      ]
+    },
+    {
+      "id": "fulu_25",
+      "name": "震山符",
+      "tier": 3,
+      "lore": "三级符箓",
+      "kind": "projectile",
+      "model": "yvanchuxiuzhenfulu:fulu_07",
+      "demonic_only": false,
+      "color": "blue",
+      "recipe": {
+        "materials": [
+          {
+            "item": "yvanchuxiuzhenfulu:fulu_04",
+            "count": 1
+          },
+          {
+            "item": "yvanchuxiuzhen:cailiaolingshi_03",
+            "count": 1
+          },
+          {
+            "item": "yvanchuxiuzhenfulu:caiitem_01",
+            "count": 1,
+            "nbt": {
+              "caiitem": 1
+            }
+          }
+        ]
+      },
+      "effects": [
+        {
+          "type": "none"
+        }
+      ],
+      "projectile": {
+        "damage": 10.0,
+        "knockback": 2,
+        "crit": true,
+        "power": 1.0,
+        "velocity": 2.0,
+        "inaccuracy": 12.0,
+        "on_hit_block": [
+          {
+            "type": "break_block",
+            "particle": "minecraft:large_smoke",
+            "skip_blocks": [
+              "minecraft:bedrock",
+              "minecraft:command_block",
+              "minecraft:barrier"
+            ],
+            "max_break": 3000,
+            "radius": 6,
+            "max_hardness": 50,
+            "sphere": true,
+            "destroy_blocks": true,
+            "particle_count": 100
+          }
+        ],
+        "on_hit_entity": [],
+        "params": {}
+      }
+    },
+    {
+      "id": "fulu_26",
+      "name": "剑符",
+      "tier": 2,
+      "lore": "二级符箓",
+      "kind": "projectile",
+      "model": "yvanchuxiuzhenfulu:fulu_07",
+      "demonic_only": false,
+      "recipe": {
+        "materials": [
+          {
+            "item": "minecraft:wooden_sword",
+            "count": 1
+          },
+          {
+            "item": "yvanchuxiuzhen:cailiaolingshi_02",
+            "count": 1
+          },
+          {
+            "item": "minecraft:iron_nugget",
+            "count": 1
+          }
+        ]
+      },
+      "effects": [
+        {
+          "type": "none"
+        }
+      ],
+      "projectile": {
+        "damage": 12.0,
+        "knockback": 0,
+        "crit": false,
+        "power": 1.0,
+        "velocity": 2.0,
+        "inaccuracy": 12.0,
+        "on_hit_block": [],
+        "on_hit_entity": [],
+        "params": {
+          "damage": 25,
+          "damage_radius": 4
+        }
+      }
+    },
+    {
+      "id": "fulu_27",
+      "name": "炮符",
+      "tier": 3,
+      "lore": "三级符箓",
+      "kind": "projectile",
+      "model": "yvanchuxiuzhenfulu:fulu_07",
+      "demonic_only": false,
+      "recipe": {
+        "materials": [
+          {
+            "item": "yvanchuxiuzhenfulu:fulu_04",
+            "count": 1
+          },
+          {
+            "item": "yvanchuxiuzhen:cailiaolingshi_03",
+            "count": 1
+          },
+          {
+            "item": "fabaokuozhan:cailiao93",
+            "count": 1,
+            "nbt": {
+              "cailiao": 93
+            }
+          }
+        ]
+      },
+      "effects": [
+        {
+          "type": "none"
+        }
+      ],
+      "projectile": {
+        "damage": 33.0,
+        "knockback": 1,
+        "crit": true,
+        "power": 2.0,
+        "velocity": 2.0,
+        "inaccuracy": 12.0,
+        "on_hit_block": [],
+        "on_hit_entity": [],
+        "params": {
+          "damage": 45,
+          "damage_radius": 6,
+          "explosion_radius": 1
+        }
+      }
+    },
+    {
+      "id": "fulu_28",
+      "name": "兵阵符",
+      "tier": 7,
+      "lore": "七级符箓",
+      "kind": "projectile",
+      "model": "yvanchuxiuzhenfulu:fulu_07",
+      "demonic_only": false,
+      "recipe": {
+        "materials": [
+          {
+            "item": "minecraft:diamond_sword",
+            "count": 1
+          },
+          {
+            "item": "yvanchuxiuzhen:cailiaolingshi_07",
+            "count": 1
+          },
+          {
+            "item": "yvanchuxiuzhenfulu:fulu_26",
+            "count": 2
+          }
+        ]
+      },
+      "effects": [
+        {
+          "type": "summon_custom_golem",
+          "follow_range": 32,
+          "armor": 20,
+          "knockback_resistance": 1,
+          "name": "傀儡金刚",
+          "health": 1000,
+          "count": 4,
+          "defense": 30,
+          "armor_toughness": 10,
+          "attack_damage": 100
+        }
+      ],
+      "projectile": {
+        "damage": 200.0,
+        "knockback": 0,
+        "crit": false,
+        "power": 1.2,
+        "velocity": 2.0,
+        "inaccuracy": 12.0,
+        "on_hit_block": [],
+        "on_hit_entity": [],
+        "params": {
+          "damage_radius": 14,
+          "tick_damage": 256,
+          "lifetime": 21,
+          "golem_count": 4,
+          "golem_health": 1000,
+          "golem_attack": 100,
+          "golem_armor": 20,
+          "golem_armor_toughness": 10,
+          "golem_knockback_resistance": 1,
+          "golem_follow_range": 32,
+          "golem_defense": 30
+        }
+      }
+    },
+    {
+      "id": "fulu_29",
+      "name": "赐福镇宅符",
+      "tier": 5,
+      "lore": "五级符箓",
+      "kind": "projectile",
+      "model": "yvanchuxiuzhenfulu:fulu_07",
+      "demonic_only": false,
+      "recipe": {
+        "materials": [
+          {
+            "item": "fabaokuozhan:cailiao18",
+            "count": 2,
+            "nbt": {
+              "cailiao": 18
+            }
+          },
+          {
+            "item": "yvanchuxiuzhen:cailiaolingshi_05",
+            "count": 1
+          },
+          {
+            "item": "yvanchuxiuzhenfulu:fulu_10",
+            "count": 1
+          }
+        ]
+      },
+      "effects": [
+        {
+          "type": "none"
+        }
+      ],
+      "projectile": {
+        "damage": 60.0,
+        "knockback": 0,
+        "crit": false,
+        "power": 1.0,
+        "velocity": 2.0,
+        "inaccuracy": 12.0,
+        "on_hit_block": [],
+        "on_hit_entity": [],
+        "params": {
+          "push_strength": 0.5,
+          "push_forward": 40,
+          "push_side": 20
+        }
+      }
+    },
+    {
+      "id": "fulu_30",
+      "name": "轮回符",
+      "tier": 5,
+      "lore": "五级符箓",
+      "kind": "simple",
+      "model": "yvanchuxiuzhenfulu:fulu_07",
+      "demonic_only": false,
+      "recipe": {
+        "materials": [
+          {
+            "item": "fabaokuozhan:caiitem04",
+            "count": 1,
+            "nbt": {
+              "caiitem": 4
+            }
+          },
+          {
+            "item": "yvanchuxiuzhen:cailiaolingshi_05",
+            "count": 1
+          },
+          {
+            "item": "fabaokuozhan:caiitem03",
+            "count": 1,
+            "nbt": {
+              "caiitem": 3
+            }
+          }
+        ]
+      },
+      "effects": [
+        {
+          "type": "none"
+        }
+      ]
+    },
+    {
+      "id": "fulu_2301",
+      "name": "激活的借命符",
+      "tier": 6,
+      "lore": "六级符箓",
+      "kind": "simple",
+      "model": "yvanchuxiuzhenfulu:fulu_07",
+      "demonic_only": false,
+      "effects": [
+        {
+          "type": "none"
+        }
+      ]
+    },
+    {
+      "id": "xuefu",
+      "name": "血符",
+      "tier": 4,
+      "lore": "以血为墨的魔道符箓",
+      "kind": "projectile",
+      "model": "yvanchuxiuzhenfulu:fulu_07",
+      "demonic_only": true,
+      "recipe": {
+        "materials": [
+          {
+            "item": "minecraft:paper",
+            "count": 1
+          },
+          {
+            "item": "minecraft:redstone",
+            "count": 4
+          },
+          {
+            "item": "minecraft:wither_rose",
+            "count": 1
+          }
+        ]
+      },
+      "effects": [],
+      "projectile": {
+        "damage": 5.0,
+        "knockback": 0,
+        "crit": true,
+        "power": 1.0,
+        "velocity": 2.2,
+        "inaccuracy": 8.0,
+        "on_hit_block": [],
+        "on_hit_entity": [
+          {
+            "type": "damage",
+            "target": "hit",
+            "amount": 8.0,
+            "damage_type": "magic"
+          },
+          {
+            "type": "mob_effect",
+            "target": "hit",
+            "amplifier": 1,
+            "duration": 120,
+            "effect": "minecraft:wither"
+          }
+        ],
+        "params": {}
+      }
+    },
+    {
+      "id": "shafu",
+      "name": "煞符",
+      "tier": 5,
+      "lore": "聚煞成符，侵蚀血肉与神智",
+      "kind": "projectile",
+      "model": "yvanchuxiuzhenfulu:fulu_07",
+      "demonic_only": true,
+      "recipe": {
+        "materials": [
+          {
+            "item": "minecraft:paper",
+            "count": 1
+          },
+          {
+            "item": "minecraft:soul_sand",
+            "count": 2
+          },
+          {
+            "item": "minecraft:redstone",
+            "count": 2
+          }
+        ]
+      },
+      "effects": [],
+      "projectile": {
+        "damage": 4.0,
+        "knockback": 0,
+        "crit": false,
+        "power": 1.0,
+        "velocity": 2.0,
+        "inaccuracy": 10.0,
+        "on_hit_block": [],
+        "on_hit_entity": [
+          {
+            "type": "damage",
+            "target": "hit",
+            "amount": 5.0,
+            "damage_type": "magic"
+          },
+          {
+            "type": "mob_effect",
+            "target": "hit",
+            "amplifier": 1,
+            "duration": 200,
+            "effect": "minecraft:weakness"
+          },
+          {
+            "type": "mob_effect",
+            "target": "hit",
+            "amplifier": 2,
+            "duration": 120,
+            "effect": "minecraft:movement_slowdown"
+          }
+        ],
+        "params": {}
+      }
+    },
+    {
+      "id": "hunfu",
+      "name": "魂符",
+      "tier": 5,
+      "lore": "摄魂为符，伤敌而补己",
+      "kind": "projectile",
+      "model": "yvanchuxiuzhenfulu:fulu_07",
+      "demonic_only": true,
+      "recipe": {
+        "materials": [
+          {
+            "item": "minecraft:paper",
+            "count": 1
+          },
+          {
+            "item": "minecraft:ghast_tear",
+            "count": 1
+          },
+          {
+            "item": "minecraft:soul_sand",
+            "count": 2
+          }
+        ]
+      },
+      "effects": [],
+      "projectile": {
+        "damage": 6.0,
+        "knockback": 0,
+        "crit": true,
+        "power": 1.0,
+        "velocity": 2.0,
+        "inaccuracy": 8.0,
+        "on_hit_block": [],
+        "on_hit_entity": [
+          {
+            "type": "damage",
+            "target": "hit",
+            "amount": 9.0,
+            "damage_type": "magic"
+          },
+          {
+            "type": "mob_effect",
+            "target": "hit",
+            "amplifier": 0,
+            "duration": 80,
+            "effect": "minecraft:blindness"
+          },
+          {
+            "type": "heal",
+            "target": "self",
+            "amount": 2.0
+          }
+        ],
+        "params": {}
+      }
+    },
+    {
+      "id": "gufu",
+      "name": "骨符",
+      "tier": 5,
+      "lore": "白骨为引，蚀骨销魂",
+      "kind": "projectile",
+      "model": "yvanchuxiuzhenfulu:fulu_07",
+      "demonic_only": true,
+      "recipe": {
+        "materials": [
+          {
+            "item": "minecraft:paper",
+            "count": 1
+          },
+          {
+            "item": "minecraft:bone",
+            "count": 3
+          },
+          {
+            "item": "minecraft:redstone",
+            "count": 2
+          }
+        ]
+      },
+      "effects": [],
+      "projectile": {
+        "damage": 5.0,
+        "knockback": 0,
+        "crit": true,
+        "power": 1.0,
+        "velocity": 2.1,
+        "inaccuracy": 9.0,
+        "on_hit_block": [],
+        "on_hit_entity": [
+          {
+            "type": "damage",
+            "target": "hit",
+            "amount": 7.0,
+            "damage_type": "magic"
+          },
+          {
+            "type": "mob_effect",
+            "target": "hit",
+            "amplifier": 1,
+            "duration": 160,
+            "effect": "minecraft:wither"
+          }
+        ],
+        "params": {}
+      }
+    },
+    {
+      "id": "moyanfu",
+      "name": "魔焰符",
+      "tier": 6,
+      "lore": "魔焰附骨，焚尽生机",
+      "kind": "projectile",
+      "model": "yvanchuxiuzhenfulu:fulu_07",
+      "demonic_only": true,
+      "recipe": {
+        "materials": [
+          {
+            "item": "minecraft:paper",
+            "count": 1
+          },
+          {
+            "item": "minecraft:blaze_powder",
+            "count": 3
+          },
+          {
+            "item": "minecraft:redstone",
+            "count": 2
+          }
+        ]
+      },
+      "effects": [],
+      "projectile": {
+        "damage": 6.0,
+        "knockback": 0,
+        "crit": true,
+        "power": 1.0,
+        "velocity": 2.0,
+        "inaccuracy": 8.0,
+        "on_hit_block": [],
+        "on_hit_entity": [
+          {
+            "type": "damage",
+            "target": "hit",
+            "amount": 10.0,
+            "damage_type": "in_fire"
+          },
+          {
+            "type": "mob_effect",
+            "target": "hit",
+            "amplifier": 2,
+            "duration": 120,
+            "effect": "minecraft:movement_slowdown"
+          }
+        ],
+        "params": {}
+      }
+    }
+  ],
+  "__version": "0.1.0"
+}

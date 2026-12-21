@@ -1,0 +1,88 @@
+{
+  "caps": {
+    "table_scale": 1.0
+  },
+  "formulas": {
+    "strength_atk_weight": 1.5,
+    "strength_hp_divisor": 12.0,
+    "speed_base": 0.8,
+    "speed_divisor": 500.0,
+    "speed_cap": 30.0,
+    "speed_scale": 0.5,
+    "flight_speed_ratio": 1.0,
+    "polluted_fluid_speed_multiplier": 2.0
+  },
+  "armor": {
+    "base": 6.0,
+    "per_level": 2.6,
+    "max": 30.0
+  },
+  "growth": {
+    "chance_base": 0.01,
+    "fraction": 0.02,
+    "max_multiplier": 3.0
+  },
+  "generation": {
+    "min_factor": 0.3,
+    "max_factor": 1.0,
+    "distribution": "sqrt_toward_max",
+    "min_factor_per_level": {
+      "-2": 0.3,
+      "0": 0.3,
+      "5": 0.4,
+      "9": 0.5
+    }
+  },
+  "devour": {
+    "alpha": 1.75,
+    "base_coeff": 0.05,
+    "heal_ratio": 0.2,
+    "max_gain_ratio": 0.05,
+    "cooldown_ticks": 200
+  },
+  "fusion": {
+    "radius": 5.0,
+    "chance": 0.35,
+    "interval_ticks": 40,
+    "merge_distance_ratio": 0.5,
+    "merge_chance": 0.6,
+    "conversion_rate": 0.7,
+    "cooldown_ticks": 12000,
+    "max_count_level_base": 2.0,
+    "max_count_level_multiplier": 3.0,
+    "max_count_bonus": 1
+  },
+  "pollution": {
+    "base_chance": 0.001,
+    "interval_ticks": 100
+  },
+  "spawn": {
+    "block_base_chance": 0.001,
+    "block_level_bonus": 0.1,
+    "dormant_block_chance": 0.005,
+    "death_base_chance": 0.05,
+    "death_strength_divisor": 1000.0,
+    "death_max_chance": 0.5,
+    "max_per_tick": 3,
+    "max_per_second": 12,
+    "max_per_dimension": 300
+  },
+  "regen": {
+    "base_ratio": 0.01,
+    "formula": "if level==9: base*2; elif level>=0: base*(1+level^2/100); else: base-(level^2/100)",
+    "level_9_double": true
+  },
+  "drops": {
+    "gongde_ball": {
+      "chance": 0.30,
+      "min": 3,
+      "max": 300
+    },
+    "shaqi_ball": {
+      "chance": 0.70,
+      "min": 3,
+      "max": 1296000
+    }
+  },
+  "__version": "0.1.0"
+}

@@ -1,0 +1,18 @@
+{
+  "_说明": "自主修炼与沉淀期；所有时长单位 tick（6000 tick = 5 分钟，24000 tick = 1 游戏天）",
+  "tick_interval": 6000,
+  "base_chance": {
+    "1-8": 0.02,
+    "9-16": 0.01,
+    "17-24": 0.005,
+    "25-41": 0.002
+  },
+  "breakthrough_cost_ratio": 0.1,
+  "res_max_multiplier": 3.0,
+  "settle_small_ticks_per_realm": 12000,
+  "settle_big_ticks_per_realm_sq": 24000,
+  "self_earn_chance": 0.005,
+  "self_earn_ratio": 0.005,
+  "shifu_bonus": 0.1,
+  "__version": "0.1.0"
+}

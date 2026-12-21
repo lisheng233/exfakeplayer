@@ -1,0 +1,140 @@
+{
+  "count": [
+    {
+      "value": 5,
+      "weight": 1,
+      "__version": "unknown"
+    },
+    {
+      "value": 4,
+      "weight": 4,
+      "__version": "unknown"
+    },
+    {
+      "value": 3,
+      "weight": 5,
+      "__version": "unknown"
+    },
+    {
+      "value": 2,
+      "weight": 20,
+      "__version": "unknown"
+    },
+    {
+      "value": 1,
+      "weight": 70,
+      "__version": "unknown"
+    }
+  ],
+  "level": [
+    {
+      "name": "六级",
+      "value": 6,
+      "weight": 1,
+      "__version": "unknown"
+    },
+    {
+      "name": "五级",
+      "value": 5,
+      "weight": 2,
+      "__version": "unknown"
+    },
+    {
+      "name": "四级",
+      "value": 4,
+      "weight": 5,
+      "__version": "unknown"
+    },
+    {
+      "name": "三级",
+      "value": 3,
+      "weight": 8,
+      "__version": "unknown"
+    },
+    {
+      "name": "二级",
+      "value": 2,
+      "weight": 20,
+      "__version": "unknown"
+    },
+    {
+      "name": "一级",
+      "value": 1,
+      "weight": 64,
+      "__version": "unknown"
+    }
+  ],
+  "pills": [
+    {
+      "name": "风行",
+      "tag": "风行",
+      "time": 1200,
+      "weight": 7,
+      "__version": "unknown"
+    },
+    {
+      "name": "腾龙",
+      "tag": "腾龙",
+      "time": 1200,
+      "weight": 5,
+      "__version": "unknown"
+    },
+    {
+      "name": "合气",
+      "tag": "合气",
+      "time": 1200,
+      "weight": 7,
+      "__version": "unknown"
+    },
+    {
+      "name": "清虚",
+      "tag": "清虚",
+      "time": 1,
+      "weight": 10,
+      "__version": "unknown"
+    },
+    {
+      "name": "辟谷",
+      "tag": "辟谷",
+      "time": 600,
+      "weight": 12,
+      "__version": "unknown"
+    },
+    {
+      "name": "玄元",
+      "tag": "玄元",
+      "time": 1,
+      "weight": 17,
+      "__version": "unknown"
+    },
+    {
+      "name": "复灵",
+      "tag": "复灵",
+      "time": 600,
+      "weight": 22,
+      "__version": "unknown"
+    },
+    {
+      "name": "明目",
+      "tag": "明目",
+      "time": 1600,
+      "weight": 30,
+      "__version": "unknown"
+    },
+    {
+      "name": "还魂",
+      "tag": "还魂",
+      "time": 1,
+      "weight": 45,
+      "__version": "unknown"
+    },
+    {
+      "name": "回春",
+      "tag": "回春",
+      "time": 600,
+      "weight": 45,
+      "__version": "unknown"
+    }
+  ],
+  "__version": "unknown"
+}

@@ -1,0 +1,444 @@
+{
+  "增加真元": {
+    "type": "base",
+    "field": "base",
+    "expr": "basemax * 增加真元"
+  },
+  "增加灵力": {
+    "type": "base",
+    "field": "powermax",
+    "expr": "增加灵力 + 5"
+  },
+  "玄元": {
+    "type": "base",
+    "field": "power",
+    "expr": "10 + 玄元level ^ 3"
+  },
+  "混天": {
+    "type": "base",
+    "field": "base",
+    "expr": "混天level ^ 3 * 4 + jingjie * 10"
+  },
+  "清虚": {
+    "type": "base",
+    "field": "basemax",
+    "expr": "-(basemax * 清虚level) / 100"
+  },
+  "天神": {
+    "type": "breakthrough",
+    "accumulation": "health",
+    "expr_breakthrough": "lv * count * jingjie",
+    "expr_accumulation": "lv * lv * 10",
+    "daozu_block": true,
+    "breakthrough": true
+  },
+  "融灵": {
+    "type": "breakthrough",
+    "accumulation": "powerspeed",
+    "expr_breakthrough": "lv * count * jingjie",
+    "expr_accumulation": "lv * 2",
+    "daozu_block": true,
+    "breakthrough": true
+  },
+  "金刚": {
+    "type": "breakthrough",
+    "accumulation": "defense",
+    "expr_breakthrough": "lv * count * jingjie",
+    "expr_accumulation": "lv * lv",
+    "daozu_block": true,
+    "breakthrough": true
+  },
+  "龙力": {
+    "type": "breakthrough",
+    "accumulation": "attack",
+    "expr_breakthrough": "lv * count * jingjie",
+    "expr_accumulation": "lv * lv * 2",
+    "daozu_block": true,
+    "breakthrough": true
+  },
+  "元阳": {
+    "type": "breakthrough",
+    "accumulation": "powermax",
+    "expr_breakthrough": "lv * count * jingjie",
+    "expr_accumulation": "lv * lv * 10",
+    "daozu_block": true,
+    "breakthrough": true
+  },
+  "御灵": {
+    "type": "breakthrough",
+    "accumulation": "powermaxup",
+    "expr_breakthrough": "",
+    "expr_accumulation": "lv ^ 4 * 20",
+    "daozu_block": false,
+    "breakthrough": false
+  },
+  "回春": {
+    "type": "beneficial",
+    "effect": "minecraft:regeneration",
+    "amplifier": 0,
+    "duration": 0,
+    "custom": "",
+    "amplifier_from_level": true
+  },
+  "还魂": {
+    "type": "beneficial",
+    "effect": "minecraft:instant_health",
+    "amplifier": 0,
+    "duration": 1,
+    "custom": "",
+    "amplifier_from_level": true
+  },
+  "金还": {
+    "type": "beneficial",
+    "effect": "minecraft:health_boost",
+    "amplifier": 0,
+    "duration": 0,
+    "custom": "",
+    "amplifier_from_level": true
+  },
+  "复灵": {
+    "type": "beneficial",
+    "effect": "",
+    "amplifier": 1,
+    "duration": 0,
+    "custom": "fuling_level",
+    "amplifier_from_level": false
+  },
+  "培元": {
+    "type": "beneficial",
+    "effect": "",
+    "amplifier": 1,
+    "duration": 0,
+    "custom": "peiyuan_level",
+    "amplifier_from_level": false
+  },
+  "合气": {
+    "type": "beneficial",
+    "effect": "minecraft:water_breathing",
+    "amplifier": 0,
+    "duration": 0,
+    "custom": "",
+    "amplifier_from_level": true
+  },
+  "腾龙": {
+    "type": "beneficial",
+    "effect": "minecraft:strength",
+    "amplifier": 0,
+    "duration": 0,
+    "custom": "",
+    "amplifier_from_level": true
+  },
+  "风行": {
+    "type": "beneficial",
+    "effect": "minecraft:speed",
+    "amplifier": 0,
+    "duration": 0,
+    "custom": "",
+    "amplifier_from_level": true
+  },
+  "提气": {
+    "type": "beneficial",
+    "effect": "minecraft:haste",
+    "amplifier": 0,
+    "duration": 0,
+    "custom": "",
+    "amplifier_from_level": true
+  },
+  "辟谷": {
+    "type": "beneficial",
+    "effect": "minecraft:saturation",
+    "amplifier": 0,
+    "duration": 0,
+    "custom": "",
+    "amplifier_from_level": true
+  },
+  "菩提": {
+    "type": "beneficial",
+    "effect": "minecraft:luck",
+    "amplifier": 0,
+    "duration": 0,
+    "custom": "",
+    "amplifier_from_level": true
+  },
+  "轻灵": {
+    "type": "beneficial",
+    "effect": "minecraft:jump_boost",
+    "amplifier": 0,
+    "duration": 0,
+    "custom": "",
+    "amplifier_from_level": true
+  },
+  "明目": {
+    "type": "beneficial",
+    "effect": "minecraft:night_vision",
+    "amplifier": 0,
+    "duration": 0,
+    "custom": "",
+    "amplifier_from_level": true
+  },
+  "护脉": {
+    "type": "beneficial",
+    "effect": "minecraft:resistance",
+    "amplifier": 0,
+    "duration": 0,
+    "custom": "",
+    "amplifier_from_level": true
+  },
+  "金髓": {
+    "type": "beneficial",
+    "effect": "minecraft:absorption",
+    "amplifier": 0,
+    "duration": 0,
+    "custom": "",
+    "amplifier_from_level": true
+  },
+  "青霜": {
+    "type": "beneficial",
+    "effect": "",
+    "amplifier": 1,
+    "duration": 0,
+    "custom": "qingshuang_thunder",
+    "amplifier_from_level": false
+  },
+  "动作缓慢": {
+    "type": "harmful",
+    "effect": "minecraft:slowness",
+    "amplifier": 0,
+    "duration": 0,
+    "custom": "",
+    "amplifier_from_level": true
+  },
+  "工作疲劳": {
+    "type": "harmful",
+    "effect": "minecraft:mining_fatigue",
+    "amplifier": 0,
+    "duration": 0,
+    "custom": "",
+    "amplifier_from_level": true
+  },
+  "运气欠佳": {
+    "type": "harmful",
+    "effect": "minecraft:unluck",
+    "amplifier": 0,
+    "duration": 0,
+    "custom": "",
+    "amplifier_from_level": true
+  },
+  "浑身乏力": {
+    "type": "harmful",
+    "effect": "minecraft:weakness",
+    "amplifier": 0,
+    "duration": 0,
+    "custom": "",
+    "amplifier_from_level": true
+  },
+  "饥肠辘辘": {
+    "type": "harmful",
+    "effect": "minecraft:hunger",
+    "amplifier": 0,
+    "duration": 0,
+    "custom": "",
+    "amplifier_from_level": true
+  },
+  "食欲不振": {
+    "type": "harmful",
+    "effect": "minecraft:nausea",
+    "amplifier": 0,
+    "duration": 0,
+    "custom": "",
+    "amplifier_from_level": true
+  },
+  "目不能视": {
+    "type": "harmful",
+    "effect": "minecraft:blindness",
+    "amplifier": 0,
+    "duration": 0,
+    "custom": "",
+    "amplifier_from_level": true
+  },
+  "瘴气入体": {
+    "type": "harmful",
+    "effect": "minecraft:poison",
+    "amplifier": 0,
+    "duration": 0,
+    "custom": "",
+    "amplifier_from_level": true
+  },
+  "加速衰老": {
+    "type": "harmful",
+    "effect": "minecraft:wither",
+    "amplifier": 0,
+    "duration": 0,
+    "custom": "",
+    "amplifier_from_level": true
+  },
+  "脏器骤停": {
+    "type": "beneficial",
+    "effect": "",
+    "amplifier": 1,
+    "duration": 0,
+    "custom": "organ_stop",
+    "amplifier_from_level": false
+  },
+  "灵力损耗": {
+    "type": "beneficial",
+    "effect": "",
+    "amplifier": 1,
+    "duration": 0,
+    "custom": "power_loss_level",
+    "amplifier_from_level": false
+  },
+  "根基大损": {
+    "type": "beneficial",
+    "effect": "",
+    "amplifier": 1,
+    "duration": 0,
+    "custom": "foundation_loss_level",
+    "amplifier_from_level": false
+  },
+  "体内渗血": {
+    "type": "beneficial",
+    "effect": "",
+    "amplifier": 1,
+    "duration": 0,
+    "custom": "bleed_level",
+    "amplifier_from_level": false
+  },
+  "神魂动荡": {
+    "type": "beneficial",
+    "effect": "",
+    "amplifier": 1,
+    "duration": 0,
+    "custom": "soul_thunder",
+    "amplifier_from_level": false
+  },
+  "聚灵上限": {
+    "type": "beneficial",
+    "effect": "",
+    "amplifier": 1,
+    "duration": 0,
+    "custom": "temp_powermax_abs",
+    "amplifier_from_level": false
+  },
+  "灵海": {
+    "type": "beneficial",
+    "effect": "",
+    "amplifier": 1,
+    "duration": 0,
+    "custom": "temp_powermax_pct",
+    "amplifier_from_level": false
+  },
+  "回灵加速": {
+    "type": "beneficial",
+    "effect": "",
+    "amplifier": 1,
+    "duration": 0,
+    "custom": "temp_powerspeed_abs",
+    "amplifier_from_level": false
+  },
+  "灵泉": {
+    "type": "beneficial",
+    "effect": "",
+    "amplifier": 1,
+    "duration": 0,
+    "custom": "temp_powerspeed_pct",
+    "amplifier_from_level": false
+  },
+  "金刚护体": {
+    "type": "beneficial",
+    "effect": "",
+    "amplifier": 1,
+    "duration": 0,
+    "custom": "temp_defense_abs",
+    "amplifier_from_level": false
+  },
+  "玄甲": {
+    "type": "beneficial",
+    "effect": "",
+    "amplifier": 1,
+    "duration": 0,
+    "custom": "temp_defense_pct",
+    "amplifier_from_level": false
+  },
+  "灵力流失": {
+    "type": "harmful",
+    "effect": "",
+    "amplifier": 0,
+    "duration": 0,
+    "custom": "drain_power_abs",
+    "amplifier_from_level": true
+  },
+  "灵海枯竭": {
+    "type": "harmful",
+    "effect": "",
+    "amplifier": 0,
+    "duration": 0,
+    "custom": "drain_power_pct",
+    "amplifier_from_level": true
+  },
+  "真元流失": {
+    "type": "harmful",
+    "effect": "",
+    "amplifier": 0,
+    "duration": 0,
+    "custom": "drain_base_abs",
+    "amplifier_from_level": true
+  },
+  "根基流失": {
+    "type": "harmful",
+    "effect": "",
+    "amplifier": 0,
+    "duration": 0,
+    "custom": "drain_base_pct",
+    "amplifier_from_level": true
+  },
+  "封灵": {
+    "type": "harmful",
+    "effect": "",
+    "amplifier": 0,
+    "duration": 0,
+    "custom": "reduce_powermax_abs",
+    "amplifier_from_level": true
+  },
+  "灵脉闭塞": {
+    "type": "harmful",
+    "effect": "",
+    "amplifier": 0,
+    "duration": 0,
+    "custom": "reduce_powermax_pct",
+    "amplifier_from_level": true
+  },
+  "回灵迟滞": {
+    "type": "harmful",
+    "effect": "",
+    "amplifier": 0,
+    "duration": 0,
+    "custom": "reduce_powerspeed_abs",
+    "amplifier_from_level": true
+  },
+  "灵泉枯竭": {
+    "type": "harmful",
+    "effect": "",
+    "amplifier": 0,
+    "duration": 0,
+    "custom": "reduce_powerspeed_pct",
+    "amplifier_from_level": true
+  },
+  "破防": {
+    "type": "harmful",
+    "effect": "",
+    "amplifier": 0,
+    "duration": 0,
+    "custom": "reduce_defense_abs",
+    "amplifier_from_level": true
+  },
+  "甲碎": {
+    "type": "harmful",
+    "effect": "",
+    "amplifier": 0,
+    "duration": 0,
+    "custom": "reduce_defense_pct",
+    "amplifier_from_level": true
+  },
+  "__version": "unknown"
+}

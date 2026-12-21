@@ -1,0 +1,27 @@
+{
+  "id": "liuyun_armor",
+  "kind": "armor",
+  "name": "流云仙甲",
+  "desc": "八阶法袍。云纹流转，护体不侵。",
+  "tooltip": [
+    "§7四件套 · 提供大量防御",
+    "§7套装 id：liuyun_armor"
+  ],
+  "rarity": "EPIC",
+  "durability": 6000,
+  "helmetArmor": 5,
+  "bodyArmor": 11,
+  "legsArmor": 8,
+  "bootsArmor": 5,
+  "toughness": 5.0,
+  "defense": 60.0,
+  "knockbackResistance": 1.5,
+  "equipSound": "minecraft:item.armor.equip_diamond",
+  "setId": "liuyun_armor",
+  "armorTexture": "liuyun_layer_1.png",
+  "lang": {
+    "zh_cn": "流云仙甲",
+    "en_us": "Flowing-Cloud Immortal Armor"
+  },
+  "skills": []
+}
