@@ -1,0 +1,82 @@
+# ActionPack 回归（1.12.2 Alpha）：once/continuous/interval、stop、drop 变体 + 事件断言
+despawn a_bot
+spawn a_bot at 10 100 10 facing 0 0 in creative
+server fill 8 99 8 14 99 14 minecraft:stone
+wait 20
+# 玩家数据会跨重登持久化：先清空整背包，保证脚本可重复运行
+loop 41 as __ci {
+    calc __cs ${__ci} + 5
+    a_bot creativeset ${__cs} minecraft:air
+}
+a_bot assert alive
+a_bot move 10.5 100 10.5
+wait 5
+# --- drop 变体：主手 / 副手 / 指定背包槽 ---
+a_bot creativegive minecraft:apple 5
+a_bot creativegive minecraft:stone 3
+wait 3
+a_bot drop all
+wait 2
+capture c1 a_bot count:minecraft:apple
+assert var c1 0
+a_bot creativeset 45 minecraft:shield 1
+wait 2
+a_bot drop offhand
+wait 2
+capture c2 a_bot count:minecraft:shield
+assert var c2 0
+a_bot creativeset 9 minecraft:diamond 4
+wait 2
+a_bot drop slot:9 all
+wait 2
+capture c3 a_bot count:minecraft:diamond
+assert var c3 0
+log drop variants ok
+# --- attack continuous：每 5 tick 攻击一次，直到 stop ---
+# 用靠墙的绵羊（被击退也被墙挡住，始终在触及距离内）
+server fill 10 100 13 10 101 13 minecraft:stone
+server summon minecraft:sheep 10.5 100 12.2 {NoAI:1b,Silent:1b,PersistenceRequired:1b,Tags:["a_trash"]}
+wait 5
+a_bot lookat 10.5 100.5 12.2
+clearevents
+a_bot key attack continuous
+wait 20
+a_bot stop
+assert event attack_entity count >= 2
+assert event hurt count >= 1
+capture evn event attack_entity count
+log attack events=${evn}
+a_bot cleanup entities tag:a_trash
+# --- use once / interval：对拉杆右键 ---
+server setblock 10 100 9 minecraft:lever
+wait 2
+a_bot lookat 10.5 100.2 9.5
+clearevents
+a_bot key use once
+wait 3
+assert event use_block count >= 1
+a_bot key use interval 4
+wait 18
+a_bot stop
+capture ub event use_block count
+log use_block events=${ub}
+assert var ub >= 3
+# --- stop 后不再触发 ---
+clearevents
+wait 20
+assert event attack_entity count < 1
+assert event use_block count < 1
+log stop stops actions ok
+# --- mine -> block_break 事件 ---
+clearevents
+a_bot lookat 10.5 99.5 10.5
+a_bot mine 10 99 10
+wait 3
+assert event block_break count >= 1 contains minecraft:stone
+log block_break ok
+# --- 聊天回显 ---
+a_bot chat hello from action pack
+wait 3
+a_bot assert chat hello from action pack
+log action_pack done
+despawn a_bot

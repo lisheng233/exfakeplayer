@@ -1,0 +1,15 @@
+[
+  {
+    "modid": "exfakeplayer",
+    "name": "Ex Fake Player",
+    "description": "真实假玩家测试框架（1.12.2 Forge）：生成真实 EntityPlayerMP，通过命令/API/脚本模拟按键、GUI 操作、方块破坏、实体交互、死亡重生，并支持状态与 NBT dump、客户端三视图与 3D 模型导出。",
+    "version": "1.12.2-0.3.0",
+    "mcversion": "1.12.2",
+    "authorList": [ "lisheng" ],
+    "credits": "Port target: MC 1.12.2 / Forge 14.23.5.2860",
+    "logoFile": "",
+    "url": "",
+    "updateUrl": "",
+    "dependencies": []
+  }
+]

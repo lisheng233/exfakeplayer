@@ -1,0 +1,103 @@
+# 1.12.2 full action smoke
+despawn bot
+spawn bot
+server tp bot 12.5 100 12.5
+server gamemode creative bot
+wait 20
+server fill 8 99 8 16 99 16 minecraft:stone
+wait 5
+server tp bot 12.5 100 12.5
+wait 5
+server kill @e[tag=trg]
+server kill @e[tag=trash]
+wait 2
+bot assert alive
+
+# look + move (hold forward)
+bot look 0 0
+wait 2
+bot key hold forward 10
+wait 20
+capture z1 bot z
+assert var z1 > 12.6
+
+# jump + sneak
+bot key tap jump
+wait 10
+bot sneak on
+wait 3
+bot sneak off
+
+# mine a block through real digging packets
+server setblock 10 100 12 minecraft:stone
+wait 2
+bot mine 10 100 12
+waituntil block 10 100 12 minecraft:air timeout 120
+assert block 10 100 12 minecraft:air
+
+# chest: containerset + blockdata merge + openblock + menuslot + shift click + close
+bot move 12.5 100 11.5
+wait 5
+server setblock 12 100 10 minecraft:chest
+wait 2
+bot containerset 12 100 10 0 minecraft:diamond 2
+bot blockdata merge 12 100 10 {ForgeData:{foo:7}}
+capture fv block 12 100 10 ForgeData.foo
+assert var fv 7
+bot lookat 12.5 100.5 10.5
+bot useon 12 100 10
+wait 5
+bot assert menu Chest
+bot assert menuslot 0 minecraft:diamond
+bot click 0 shift
+wait 3
+assert container 12 100 10 0 empty
+bot assert inv minecraft:diamond 2
+bot close
+bot assert menu ContainerPlayer
+
+# entity summon + attack + effect capture
+server summon minecraft:zombie 12.5 100 9.5 {NoAI:1b,Silent:1b,Tags:["trg"],PersistenceRequired:1b}
+wait 5
+capture z0 e:@e[tag=trg,limit=1] health
+bot lookat 12.5 101 9.5
+bot attack nearest
+wait 3
+capture z1 e:@e[tag=trg,limit=1] health
+assert var z1 < ${z0}
+server effect bot minecraft:speed 200 1
+wait 3
+capture spd e:@p[name=bot,limit=1] effect:minecraft:speed
+assert var spd > 0
+capture spda e:@p[name=bot,limit=1] effectamp:minecraft:speed
+assert var spda 1
+assert entity @e[tag=trg,limit=1] exists
+assert entity @e[tag=none_such_tag,limit=1] notexists
+
+# random control
+bot random seed 12345
+bot random next 0.9
+
+# net fault + clear
+bot net delay 2 1
+bot net reorder on
+bot net status
+bot net clear
+
+# fixture + cleanup
+bot fixture arena 4
+server summon minecraft:pig 11.5 100 12.5 {Tags:["trash"],NoAI:1b}
+wait 2
+bot cleanup entities tag:trash
+assert entity @e[tag=trash,limit=1] notexists
+bot cleanup blocks 9 100 9 15 101 15
+
+# reconnect keep inventory
+bot reconnect
+wait 10
+bot assert alive
+bot assert inv minecraft:diamond 2
+
+server kill @e[tag=trg]
+say full112 done
+despawn bot

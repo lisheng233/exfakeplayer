@@ -1,0 +1,101 @@
+# 事件日志 + 包级断言回归（1.12.2 Alpha）：title/subtitle/actionbar/sound/screen/game_event/pickup/chat/join/leave + 维度/朝向 spawn
+despawn e_bot
+spawn e_bot at 10 100 10 facing 0 0 in creative
+server fill 8 99 8 14 99 14 minecraft:stone
+wait 20
+loop 41 as __ci {
+    calc __cs ${__ci} + 5
+    e_bot creativeset ${__cs} minecraft:air
+}
+# 清掉上次运行可能残留的方块/掉落物，保证脚本可重复运行
+e_bot cleanup blocks 8 100 8 14 105 14
+e_bot cleanup entities type:minecraft:item
+e_bot move 10.5 100 10.5
+wait 5
+# --- 标题 / 副标题 / 动作栏（语义化包记录 + 断言 + capture） ---
+e_bot packets clear
+server title e_bot title {"text":"Victory!"}
+server title e_bot subtitle {"text":"Well Done"}
+server title e_bot actionbar {"text":"Hello Action"}
+wait 3
+e_bot assert title Victory!
+e_bot assert subtitle Well Done
+e_bot assert actionbar Hello Action
+capture ttl e_bot title
+assert var ttl Victory!
+capture p1 e_bot pkt:SPacketTitle
+assert var p1 >= 1
+log title packets ok
+# --- 声音 ---
+server playsound minecraft:ui.button.click master e_bot 10.5 100 10.5 1 1
+wait 3
+e_bot assert sound ui.button.click count >= 1
+capture ls e_bot lastsound
+log last sound=${ls}
+# --- 界面打开 ---
+server setblock 10 100 11 minecraft:chest
+wait 2
+e_bot lookat 10.5 100.5 11.5
+e_bot openblock 10 100 11
+wait 3
+e_bot assert screen chest
+capture sc e_bot screen
+log screen=${sc}
+e_bot close
+# --- game_event 包：服务器改游戏模式 ---
+e_bot packets clear
+server gamemode survival e_bot
+wait 3
+e_bot assert packet SPacketChangeGameState count >= 1
+capture gm e_bot gamemode
+assert var gm survival
+server gamemode creative e_bot
+log game_event ok
+# --- 事件：物品拾取 ---
+clearevents
+server summon minecraft:item 10.5 100 10.5 {Item:{id:"minecraft:emerald",Count:1b},PickupDelay:0s}
+waituntil event pickup count >= 1 timeout 60
+assert event pickup count >= 1 contains emerald
+capture pk event pickup last
+log pickup=${pk}
+capture pkc event pickup count
+assert var pkc >= 1
+# --- 事件：聊天 ---
+clearevents
+e_bot chat hello event world
+wait 3
+assert event chat count >= 1 contains hello event world
+# --- 事件：进服 / 离服 ---
+clearevents
+spawn j_bot at 9 100 9
+wait 3
+assert event join count >= 1 contains j_bot
+despawn j_bot
+wait 3
+assert event leave count >= 1 contains j_bot
+log join/leave ok
+# --- 事件：block_place（先把手中的绿宝石丢掉，确保主手是圆石，再点在石头顶面） ---
+e_bot drop all
+wait 2
+clearevents
+e_bot creativegive minecraft:cobblestone 2
+wait 2
+server setblock 10 100 11 minecraft:stone
+wait 2
+e_bot lookat 10.5 100.5 11.5
+e_bot useon 10 100 11 up
+wait 3
+assert event block_place count >= 1 contains minecraft:cobblestone
+assert block 10 101 11 minecraft:cobblestone
+log block_place ok
+# --- spawn 选项：维度 + 朝向 + 游戏模式 ---
+spawn n_bot at 0 100 0 in the_nether in creative facing 90 0
+wait 5
+capture ndim n_bot dimension
+assert var ndim minecraft:the_nether
+capture ngm n_bot gamemode
+assert var ngm creative
+log spawn options ok
+despawn n_bot
+despawn e_bot
+log events_packets done

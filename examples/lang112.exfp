@@ -1,0 +1,32 @@
+# DSL 功能测试（1.12.2）
+require mod yvanchuxiuzhen
+despawn lang
+spawn lang
+server gamemode creative lang
+wait 10
+set a 5
+calc b ${a} * 2 + 1
+assert var b 11
+set total 0
+loop 3 as i {
+  calc total ${total} + ${i} + 1
+}
+assert var total 6
+assert entity @e[tag=no_such_tag] notexists
+lang chat hello_from_bot
+wait 2
+assert chat hello_from_bot
+lang useair
+lang op true
+lang op false
+lang dump history
+lang dump nbt
+lang dump full
+lang kill
+wait 5
+lang assert dead
+lang respawn
+wait 5
+lang assert alive
+say lang done
+despawn lang

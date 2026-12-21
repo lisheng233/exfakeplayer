@@ -1,0 +1,105 @@
+// ============================================================================
+// Ex Fake Player · Minecraft 1.12.2 / Forge 14.23.5.2860 / ForgeGradle 3.0.197
+// ============================================================================
+// 时代铁律：
+//   - Gradle 4.9 只能跑在 Java 8~10 → 构建前 JAVA_HOME 指向 D:\jdk8
+//   - 1.12.2 的发布产物必须经过 reobfJar（MCP 名 → SRG 名），jar.finalizedBy('reobfJar')
+//   - FG3 的 minecraft 扩展没有 version 属性，MC 版本单独钉变量
+//   - 不对 mcmod.info 做 expand（GBK 守护进程会把中文写坏），版本号写字面量
+// ============================================================================
+
+buildscript {
+    repositories {
+        maven { url = 'https://maven.aliyun.com/repository/public' }
+        maven { url = 'https://maven.aliyun.com/repository/gradle-plugin' }
+        // Forge 官方 maven 的本机镜像（maven.minecraftforge.net 直连不可达时使用）
+        maven { url = 'https://maven.cleanroommc.com/releases' }
+        mavenCentral()
+        maven { url = 'https://maven.minecraftforge.net' }
+    }
+    dependencies {
+        classpath 'net.minecraftforge.gradle:ForgeGradle:3.0.197'
+    }
+}
+apply plugin: 'net.minecraftforge.gradle'
+apply plugin: 'eclipse'
+
+version = '1.12.2-0.3.0'
+group = 'com.lisheng.exfakeplayer'
+archivesBaseName = 'exfakeplayer'
+
+sourceCompatibility = targetCompatibility = '1.8'
+compileJava {
+    sourceCompatibility = targetCompatibility = '1.8'
+    options.encoding = 'UTF-8'
+    options.compilerArgs += ['-Xmaxerrs', '10000', '-Xmaxwarns', '1000']
+}
+
+def mc_version = '1.12.2'
+
+minecraft {
+    // 1.12.2 必须配 MCP snapshot 20171003-1.12
+    mappings channel: 'snapshot', version: '20171003-1.12'
+
+    runs {
+        client {
+            workingDirectory project.file('runClient')
+            property 'forge.logging.markers', ''
+            property 'forge.logging.console.level', 'info'
+            property 'fml.coreMods.load', 'com.lisheng.exfakeplayer.asm.ExFakePlayerCorePlugin'
+            // 客户端自动化：
+            //   EFP_CLIENT_TEST_PLAYER=<假玩家名>  -> 自动连接并渲染导出后退出（CI 用）
+            //   EFP_CLIENT_AUTOJOIN=1             -> 自动连接服务器但不自动渲染
+            def clientTestPlayer = System.getenv('EFP_CLIENT_TEST_PLAYER')
+            def autoJoin = System.getenv('EFP_CLIENT_AUTOJOIN')
+            def clientTarget = System.getenv('EFP_CLIENT_TARGET') ?: '127.0.0.1:25565'
+            if (clientTestPlayer != null && !clientTestPlayer.isBlank()) {
+                property 'exfakeplayer.clienttest.player', clientTestPlayer
+                property 'exfakeplayer.clienttest.exit', 'true'
+                property 'exfakeplayer.clienttest.autoconnect', clientTarget
+            } else if (autoJoin != null && !autoJoin.isBlank()) {
+                property 'exfakeplayer.clienttest.autoconnect', clientTarget
+            }
+        }
+        server {
+            workingDirectory project.file('run')
+            property 'forge.logging.markers', ''
+            property 'forge.logging.console.level', 'info'
+            property 'fml.coreMods.load', 'com.lisheng.exfakeplayer.asm.ExFakePlayerCorePlugin'
+        }
+    }
+}
+
+repositories {
+    // 本地离线仓库：MC 1.12.2 的旧库（scala-xml、lwjgl 2.x 等）官方库已下架，从专用服务端/启动器 libraries 补齐。
+    // 不要在这里放第三方 Forge 镜像：它们对 FG 生成的 mapped 工件返回 502，会让 Gradle 直接判定解析失败。
+    maven { url = uri("${projectDir}/local-repo") }
+    maven { url = 'https://maven.aliyun.com/repository/public' }
+}
+
+dependencies {
+    minecraft 'net.minecraftforge:forge:1.12.2-14.23.5.2860'
+}
+
+processResources {
+    inputs.property "version", project.version
+    inputs.property "mcversion", mc_version
+}
+
+jar {
+    manifest {
+        attributes([
+            "Specification-Title"     : "exfakeplayer",
+            "Specification-Vendor"    : "lisheng",
+            "Specification-Version"   : "1",
+            "Implementation-Title"    : project.name,
+            "Implementation-Version"  : project.version,
+            "Implementation-Vendor"   : "lisheng",
+            "FMLCorePlugin"           : "com.lisheng.exfakeplayer.asm.ExFakePlayerCorePlugin",
+            "FMLCorePluginContainsFMLMod": "true"
+        ])
+    }
+}
+
+// 1.12.2 的发布产物 = reobf 之后的 jar
+jar.finalizedBy('reobfJar')

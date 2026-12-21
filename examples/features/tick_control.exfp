@@ -1,0 +1,59 @@
+# Tick 时间控制回归（1.12.2 Alpha）：freeze/step/sprint/rate + wait fast
+despawn t_bot
+spawn t_bot at 10 100 10 facing 0 0 in creative
+server fill 8 99 8 14 99 14 minecraft:stone
+wait 20
+t_bot assert alive
+t_bot move 10.5 100 10.5
+wait 5
+tick status
+# 1) freeze：世界与假玩家暂停（脚本仍然推进）
+t_bot key down forward
+tick freeze
+capture px0 t_bot x
+capture pz0 t_bot z
+wait 10
+capture px1 t_bot x
+capture pz1 t_bot z
+assert var px1 ${px0}
+assert var pz1 ${pz0}
+log frozen ok
+# 2) step：逐 tick 放行
+tick step 5
+wait 3
+capture pz2 t_bot z
+calc dz ${pz2} - ${pz0}
+assert var dz > 0.3
+log step moved dz=${dz}
+t_bot key up forward
+tick unfreeze
+# 3) rate：修改目标 tick 速率（10 TPS）后等待仍按 tick 推进
+tick rate 10
+set r0 ${tick}
+wait 4
+set r1 ${tick}
+calc rdt ${r1} - ${r0}
+assert var rdt >= 4
+tick rate 20
+log rate ok elapsed=${rdt}
+# 4) sprint：尽快执行 200 tick（逻辑逐 tick 推进）
+set t0 ${tick}
+tick sprint
+wait 200
+tick unsprint
+set t1 ${tick}
+calc el ${t1} - ${t0}
+log sprint elapsed=${el}
+assert var el >= 200
+# 5) wait N fast：快进 N tick，结束后自动恢复原 sprint 状态
+set f0 ${tick}
+wait 100 fast
+set f1 ${tick}
+calc fel ${f1} - ${f0}
+log fast elapsed=${fel}
+assert var fel >= 100
+tick status
+tick stop
+tick status
+despawn t_bot
+log tick_control done
