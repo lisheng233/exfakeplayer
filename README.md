@@ -106,6 +106,8 @@ Measured (`26.3-0.3.0`, 2026-12-21, `./gradlew --offline runServer` + RCON 25590
 | `p1_fixtures.exfp` | **PASS 123/123** (3.6s) | `fixture save/paste [at]` (chest contents + stairs state), `fixture box`, `fixture clearitems`, `fixture playerstate save|restore` (position/inventory/effect/game mode), `snapshot save/same/diff/clear`, `trigger randomtick` (sugar cane age 1/2/7)/`tiletick` (redstone torch lit false→true)/`blockevent` (`ClientboundBlockEventPacket`)/`update`/`removeentity` |
 | `p1_navigation.exfp` | **PASS 76/76** (5.2s) | `goto` flat / 1-block step-up / drop, `follow` sheep, `collect` diamond and auto pickup, `lookat entity ... eyes`, `capture raycast` + `raycast` action |
 
+Real-mod integration: `examples/iceandfire263.exfp` (put the Ice And Fire 26.3 Fabric build jar into `run/mods/`) — mod items (dragonsteel fire sword / dragonbone bow / dragonsteel pickaxe), mod blocks (sapphire ore / fire dragonforge brick) + `fixture save/paste` + `snapshot`, mining sapphire ore with a dragonsteel pickaxe (`block_break` event), spawning the multipart fire dragon and observing its NBT (`AgeTicks`/`Variant`), attacking it bare-handed (`attack_entity`/`hurt` events), and killing a hippogryph with continuous dragonsteel-sword attacks (`attack_entity`/`hurt`/`death` events); measured **PASS 105/105** (2026-12-21, with the local Ice And Fire 26.3 port fix for its multipart collision crash).
+
 ### Client rendering & visual regression flow
 
 With the server up, `_test/run_render_flow.sh` runs the full client-side closed loop (it starts a dev client with `EFP_CLIENT_AUTOJOIN=1`, waits until it is online, runs the suites below and finally kills only the client it started; the server stays up):

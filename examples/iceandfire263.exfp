@@ -1,0 +1,131 @@
+# Ice And Fire (26.3 Fabric) 真实模组联调回归：模组物品/方块、夹具/快照、多部件巨龙（生成/NBT/攻击/受伤）、生物击杀事件
+require mod iceandfire
+despawn iaf_bot
+spawn iaf_bot
+server fill 161 74 161 174 74 174 minecraft:stone
+server fill 161 75 161 174 80 174 minecraft:air
+server gamemode creative iaf_bot
+wait 20
+# 清理上次运行可能残留的实体/方块（玩家数据跨重登持久化，先清空背包）
+loop 41 as __ci {
+    calc __cs ${__ci} + 5
+    iaf_bot creativeset ${__cs} minecraft:air
+}
+iaf_bot slot 0
+server kill @e[tag=iaf_test]
+server kill @e[tag=iaf_probe]
+iaf_bot fixture clearitems 32
+iaf_bot cleanup blocks 162 75 162 169 80 169
+iaf_bot cleanup entities type:minecraft:item
+iaf_bot move 164.5 75 164.5
+wait 5
+# --- 模组物品：创造模式给予 + 手持/背包断言 ---
+iaf_bot slot 0
+iaf_bot creativegive iceandfire:dragonsteel_fire_sword 1
+wait 2
+iaf_bot assert held iceandfire:dragonsteel_fire_sword
+iaf_bot creativegive iceandfire:dragonbone_bow 1
+wait 2
+iaf_bot assert inv iceandfire:dragonbone_bow 1
+log mod items ok
+# --- 模组方块 + fixture 模板 + snapshot 快照 ---
+server setblock 166 75 166 iceandfire:sapphire_ore
+server setblock 167 75 166 iceandfire:dragonforge_fire_brick
+wait 2
+iaf_bot assert block 166 75 166 iceandfire:sapphire_ore
+iaf_bot assert block 167 75 166 iceandfire:dragonforge_fire_brick
+iaf_bot fixture save iaf_tpl 166 75 166 167 75 166
+server setblock 166 75 166 minecraft:stone
+server setblock 167 75 166 minecraft:stone
+wait 2
+iaf_bot fixture paste iaf_tpl
+wait 2
+iaf_bot assert block 166 75 166 iceandfire:sapphire_ore
+iaf_bot assert block 167 75 166 iceandfire:dragonforge_fire_brick
+snapshot save iaf_snap 166 75 166 167 75 166
+iaf_bot assert snapshot iaf_snap same
+server setblock 167 75 166 minecraft:gold_block
+wait 2
+iaf_bot assert snapshot iaf_snap diff 1
+server setblock 167 75 166 iceandfire:dragonforge_fire_brick
+wait 2
+iaf_bot assert snapshot iaf_snap same
+snapshot clear iaf_snap
+log mod blocks/fixture/snapshot ok
+# --- 模组方块挖掘：龙钢镐挖掘蓝宝石矿 → block_break 事件 ---
+iaf_bot drop all
+wait 2
+iaf_bot creativegive iceandfire:dragonsteel_fire_pickaxe 1
+wait 2
+iaf_bot assert held iceandfire:dragonsteel_fire_pickaxe
+clearevents
+iaf_bot lookat 166.5 75.5 166.5
+iaf_bot mine 166 75 166
+waituntil block 166 75 166 minecraft:air timeout 80
+assert event block_break count >= 1 contains iceandfire:sapphire_ore
+log mod block break ok
+iaf_bot drop all
+wait 2
+# 重新放回剑/弓（供后续测试，主手保持为空以便空手攻击巨龙）
+iaf_bot creativegive iceandfire:dragonsteel_fire_sword 1
+iaf_bot creativegive iceandfire:dragonbone_bow 1
+wait 2
+# --- 多部件实体：冰火巨龙（Fire Dragon）生成 / NBT 观测 / 攻击 / 受伤 ---
+server summon iceandfire:fire_dragon 164.5 75 167.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,Tags:["iaf_test"]}
+wait 3
+assert entity @e[type=iceandfire:fire_dragon,limit=1] count = 1
+capture dhp e:@e[type=iceandfire:fire_dragon,limit=1] health
+log dragon health=${dhp}
+assert var dhp > 0
+capture dage e:@e[type=iceandfire:fire_dragon,limit=1] nbt AgeTicks
+log dragon AgeTicks=${dage}
+assert var dage > 0
+capture dvar e:@e[type=iceandfire:fire_dragon,limit=1] nbt Variant
+log dragon Variant=${dvar}
+# 空手靠近攻击（先把手里的剑/弓丢掉，避免一剑击杀）
+iaf_bot drop all
+wait 2
+iaf_bot move 164.5 75 165.5
+wait 3
+iaf_bot lookat entity @e[type=iceandfire:fire_dragon,limit=1] closest
+wait 1
+clearevents
+iaf_bot attack
+wait 3
+assert event attack_entity count >= 1 contains iceandfire:fire_dragon
+assert event hurt count >= 1 contains iceandfire:fire_dragon
+capture dhp2 e:@e[type=iceandfire:fire_dragon,limit=1] health
+log dragon health after attack=${dhp2}
+assert var dhp2 < ${dhp}
+log fire dragon ok
+# 清理巨龙（/kill 移除，验证多部件父实体已从世界移除）
+server kill @e[tag=iaf_test]
+wait 3
+assert entity @e[tag=iaf_test] notexists
+log dragon cleanup ok
+# --- 普通模组生物：击杀 → death 事件（靠墙的骏鹰防止被击退脱离触及距离） ---
+server fill 164 75 162 164 76 162 minecraft:stone
+server summon iceandfire:hippogryph 164.5 75 163.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,Tags:["iaf_test"]}
+wait 3
+assert entity @e[type=iceandfire:hippogryph,limit=1] count = 1
+iaf_bot move 164.5 75 164.5
+iaf_bot creativegive iceandfire:dragonsteel_fire_sword 1
+wait 2
+iaf_bot lookat 164.5 75.5 163.5
+wait 1
+clearevents
+iaf_bot key attack continuous
+waituntil event death count >= 1 contains hippogryph timeout 80
+iaf_bot stop
+assert event attack_entity count >= 1 contains hippogryph
+assert event hurt count >= 1 contains hippogryph
+assert entity @e[type=iceandfire:hippogryph,limit=1] notexists
+log hippogryph kill ok
+# 清理
+iaf_bot stop
+server kill @e[tag=iaf_test]
+iaf_bot fixture clearitems 32
+iaf_bot cleanup blocks 162 75 162 169 80 169
+iaf_bot cleanup entities type:minecraft:item
+despawn iaf_bot
+log iceandfire263 done

@@ -111,6 +111,8 @@ _test/run_feature_pack.sh
 | `p1_fixtures.exfp` | **PASS 123/123**（3.6s） | `fixture save/paste [at]`（箱子内容 + 楼梯状态）、`fixture box`、`fixture clearitems`、`fixture playerstate save|restore`（位置/背包/效果/游戏模式）、`snapshot save/same/diff/clear`、`trigger randomtick`（甘蔗 age 1/2/7）/tiletick（红石火把 lit false→true）/blockevent（`ClientboundBlockEventPacket`）/update/removeentity |
 | `p1_navigation.exfp` | **PASS 76/76**（5.2s） | `goto` 平地 / 跳上 1 格 / 下落、`follow` 绵羊、`collect` 钻石并自动拾取、`lookat entity ... eyes`、`capture raycast` + `raycast` 动作 |
 
+真实模组联调：`examples/iceandfire263.exfp`（需把 Ice And Fire 的 26.3 Fabric 构建 jar 放入 `run/mods/`）——模组物品（龙钢剑/龙骨弓/龙钢镐）、模组方块（蓝宝石矿/火龙骨砖）+ `fixture save/paste` + `snapshot`、龙钢镐挖掘蓝宝石矿（`block_break` 事件）、多部件冰火巨龙生成 / NBT 观测（`AgeTicks`/`Variant`）/ 空手攻击受伤（`attack_entity`/`hurt` 事件）、龙钢剑持续攻击击杀骏鹰（`attack_entity`/`hurt`/`death` 事件）；实测 **PASS 105/105**（2026-12-21，配合本地修复了多部件实体碰撞崩溃的 Ice And Fire 26.3 移植版）。
+
 ### 客户端渲染与视觉回归闭环
 
 服务端就绪后执行 `_test/run_render_flow.sh`：脚本以 `EFP_CLIENT_AUTOJOIN=1` 启动 dev 客户端并等待进服，依次运行下列套件，结束时只关闭它自己启动的客户端（不会关闭服务端）：
