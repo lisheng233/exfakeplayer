@@ -1,0 +1,158 @@
+# P1 场景夹具 + 确定性触发 + 快照回归：fixture save/paste/box/clearitems/playerstate、snapshot、trigger
+despawn e_bot
+spawn e_bot at 2 200 2 facing 0 0 in creative
+wait 20
+# 清空整背包（护甲/主背包/快捷栏/副手），保证脚本可重复运行
+loop 41 as __ci {
+    calc __cs ${__ci} + 5
+    e_bot creativeset ${__cs} minecraft:air
+}
+e_bot slot 0
+e_bot fixture clearitems 32
+e_bot cleanup entities tag:efp_p1
+e_bot cleanup entities @e[x=0,y=198,z=0,dx=8,dy=10,dz=8,type=!minecraft:player]
+e_bot cleanup blocks 0 200 0 6 205 6
+e_bot cleanup entities type:minecraft:item
+server fill 0 199 0 6 199 6 minecraft:stone
+e_bot move 2.5 200 2.5
+wait 5
+# --- fixture save / paste：保存小场景（含箱子内容与楼梯状态），破坏后还原 ---
+server setblock 4 200 4 minecraft:chest
+e_bot containerset 4 200 4 0 minecraft:apple 3
+server setblock 5 200 4 minecraft:stone
+server setblock 4 200 5 minecraft:oak_stairs[facing=east,half=bottom]
+wait 2
+e_bot fixture save tpl1 4 200 4 5 200 5
+server setblock 4 200 4 minecraft:air
+server setblock 5 200 4 minecraft:gold_block
+server setblock 4 200 5 minecraft:air
+wait 2
+e_bot assert block 4 200 4 minecraft:air
+e_bot fixture paste tpl1
+wait 2
+e_bot assert block 4 200 4 minecraft:chest
+e_bot assert container 4 200 4 0 minecraft:apple
+e_bot assert block 5 200 4 minecraft:stone
+e_bot assert blockstate 4 200 5 facing=east half=bottom
+log fixture save/paste ok
+# --- fixture paste at：粘贴到远端坐标（模板 min 角落对齐） ---
+e_bot fixture paste tpl1 at 0 203 0
+wait 2
+e_bot assert block 0 203 0 minecraft:chest
+e_bot assert containercontains 0 203 0 minecraft:apple count = 3
+e_bot assert block 1 203 0 minecraft:stone
+e_bot assert blockstate 0 203 1 facing=east half=bottom
+log fixture paste at ok
+# --- fixture box：默认 barrier 空心壳 + 指定方块 ---
+e_bot fixture box 3 203 3 5 205 5
+wait 1
+e_bot assert block 3 203 3 minecraft:barrier
+e_bot assert block 5 205 5 minecraft:barrier
+e_bot assert block 4 204 4 minecraft:air
+e_bot fixture box 0 205 4 1 205 5 minecraft:glass
+e_bot assert block 0 205 4 minecraft:glass
+log fixture box ok
+# --- fixture clearitems：清除周围掉落物 ---
+server summon minecraft:item 3.5 200 3.5 {Item:{id:"minecraft:emerald",count:3},PickupDelay:32767s}
+server summon minecraft:item 4.5 200 3.5 {Item:{id:"minecraft:diamond",count:2},PickupDelay:32767s}
+wait 3
+e_bot assert item * count = 5 near 4 200 3.5 4
+e_bot fixture clearitems 32
+wait 1
+e_bot assert item * count = 0 near 4 200 3.5 4
+log fixture clearitems ok
+# --- fixture playerstate save/restore：位置 + 背包 + 效果 + 游戏模式 ---
+e_bot creativeset 36 minecraft:diamond 6
+server effect give e_bot minecraft:speed 30
+wait 3
+e_bot move 2.5 200 2.5
+wait 2
+e_bot fixture playerstate save ps0
+e_bot move 4.5 200 2.5
+e_bot creativeset 36 minecraft:air
+server effect clear e_bot
+server gamemode survival e_bot
+wait 5
+capture md e_bot gamemode
+assert var md survival
+e_bot fixture playerstate restore ps0
+wait 3
+e_bot assert pos 2.5 200 2.5 0.2
+e_bot assert inv minecraft:diamond 6
+e_bot assert effect minecraft:speed duration >= 1
+capture gmback e_bot gamemode
+assert var gmback creative
+log fixture playerstate ok
+# --- snapshot：保存/比较（方块状态 + 方块实体 NBT 差异计数） ---
+e_bot cleanup blocks 0 203 0 1 203 1
+server setblock 0 203 0 minecraft:stone
+server setblock 1 203 0 minecraft:oak_log[axis=x]
+server setblock 0 203 1 minecraft:chest
+e_bot containerset 0 203 1 0 minecraft:apple 2
+wait 2
+snapshot save snap1 0 203 0 1 203 1
+e_bot assert snapshot snap1 same
+server setblock 0 203 0 minecraft:gold_block
+wait 2
+e_bot assert snapshot snap1 diff 1
+e_bot containerset 0 203 1 0 minecraft:apple 5
+wait 2
+e_bot assert snapshot snap1 diff 2
+server setblock 0 203 0 minecraft:stone
+e_bot containerset 0 203 1 0 minecraft:apple 2
+wait 2
+e_bot assert snapshot snap1 same
+snapshot list
+snapshot clear snap1
+snapshot list
+log snapshot ok
+# --- trigger randomtick：甘蔗年龄确定性增长（同一脚本 tick 内完成） ---
+server setblock 6 200 6 minecraft:sand
+server setblock 6 201 6 minecraft:sugar_cane[age=0]
+e_bot trigger randomtick 6 201 6 1
+e_bot assert blockstate 6 201 6 age=1
+e_bot trigger randomtick 6 201 6 1
+e_bot assert blockstate 6 201 6 age=2
+e_bot trigger randomtick 6 201 6 5
+e_bot assert blockstate 6 201 6 age=7
+log trigger randomtick ok
+# --- trigger tiletick：调度红石火把计划刻（lit=false -> lit=true） ---
+server setblock 5 200 1 minecraft:redstone_torch[lit=false]
+e_bot trigger tiletick 5 200 1 auto 0
+e_bot assert blockstate 5 200 1 lit=false
+wait 2
+e_bot assert blockstate 5 200 1 lit=true
+log trigger tiletick ok
+# --- trigger blockevent：箱子开合事件（服务端 triggerEvent + ClientboundBlockEventPacket 广播） ---
+server setblock 4 200 2 minecraft:chest
+wait 1
+e_bot packets clear
+e_bot trigger blockevent 4 200 2 auto 1 1
+wait 2
+e_bot assert packet ClientboundBlockEventPacket count >= 1
+capture bep e_bot pkt:ClientboundBlockEventPacket
+assert var bep >= 1
+e_bot trigger blockevent 4 200 2 auto 1 0
+wait 2
+e_bot assert packet ClientboundBlockEventPacket count >= 2
+log trigger blockevent ok
+# --- trigger update：方块/状态/光照更新发射 ---
+e_bot trigger update 4 200 2 state
+e_bot trigger update 4 200 2 light
+e_bot trigger update 4 200 2 block
+log trigger update ok
+# --- trigger removeentity ---
+server summon minecraft:sheep 1.5 200 1.5 {NoAI:1b,Silent:1b,Tags:["efp_p1","efp_del"]}
+wait 2
+e_bot assert entity @e[tag=efp_del] count = 1
+e_bot trigger removeentity @e[tag=efp_del]
+wait 1
+e_bot assert entity @e[tag=efp_del] count = 0
+log trigger removeentity ok
+# 清理
+e_bot fixture clearitems 32
+e_bot cleanup blocks 0 200 0 6 205 6
+e_bot cleanup entities tag:efp_p1
+e_bot cleanup entities @e[x=0,y=198,z=0,dx=8,dy=10,dz=8,type=!minecraft:player]
+despawn e_bot
+log p1_fixtures done

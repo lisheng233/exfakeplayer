@@ -1,0 +1,82 @@
+# 控制流回归：if/elif/else、while、运行时 loop + break/continue、include、fork/join
+despawn c_bot1
+despawn c_bot2
+spawn c_bot1 at 2 200 2 facing 0 0 in creative
+spawn c_bot2 at 3 200 2 facing 0 0 in creative
+wait 20
+server fill 0 199 0 5 199 5 minecraft:stone
+c_bot1 move 2.5 200 2.5
+c_bot2 move 3.5 200 2.5
+wait 5
+# --- 运行时 loop + break/continue ---
+set acc 0
+loop 4 as i {
+    calc acc ${acc} + 1
+    if var i = 1 {
+        log loop continue at i=${i}
+        continue
+    }
+    if var i = 3 {
+        log loop break at i=${i}
+        break
+    }
+}
+assert var acc 4
+# --- while ---
+set w 0
+while var w < 5 {
+    calc w ${w} + 1
+}
+assert var w 5
+# --- if / elif / else ---
+set path none
+if var w > 10 {
+    set path high
+} elif var w = 5 {
+    set path five
+} else {
+    set path other
+}
+assert var path five
+# --- not 取反 ---
+if not var w = 4 {
+    set negated ok
+}
+assert var negated ok
+# --- include ---
+include flow_helper.exfp
+assert var helper_val 42
+log include ok
+# --- fork/join：分支里让 c_bot2 前进，主线程等待 ---
+c_bot2 key down forward
+fork mover {
+    wait 10
+    c_bot2 key up forward
+}
+wait 3
+join mover timeout 100
+capture z2 c_bot2 z
+calc moved ${z2} - 2.5
+log c_bot2 moved=${moved}
+assert var moved >= 0.15
+# 分支结束后按键已松开：等待滑行停止后，再 10 tick 位置应不再变化
+wait 30
+capture z2b c_bot2 z
+wait 10
+capture z2c c_bot2 z
+calc moved2 ${z2c} - ${z2b}
+assert var moved2 < 0.02
+log fork/join ok moved2=${moved2}
+# --- 嵌套 fork ---
+fork outer {
+    wait 5
+    fork inner {
+        wait 5
+    }
+    join inner timeout 100
+}
+join outer timeout 100
+log nested fork ok
+despawn c_bot1
+despawn c_bot2
+log control_flow done

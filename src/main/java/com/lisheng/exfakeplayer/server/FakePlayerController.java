@@ -130,6 +130,7 @@ public final class FakePlayerController {
         this.rebind();
         this.scheduler.tick();
         this.keys.tickPre();
+        this.actions.tickNavigation();
         // 真实服务器中 ServerPlayer#doTick（完整物理/状态 tick）由网络连接的
         // ServerGamePacketListenerImpl#tick 驱动；没有真实 socket 时手动驱动。
         // 注意：不能调用 connection.tick()，它会把物理结果回滚到 firstGood 位置
@@ -184,6 +185,7 @@ public final class FakePlayerController {
     }
 
     public void shutdown() {
+        this.actions.navigation().cancelSilently();
         this.scheduler.clear();
         this.keys.releaseAll();
         this.client.close();

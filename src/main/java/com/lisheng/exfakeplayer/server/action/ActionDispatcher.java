@@ -9,12 +9,18 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 动作分发：将 "动作名 + 字符串参数" 翻译为具体 API 调用。
@@ -45,7 +51,23 @@ public final class ActionDispatcher {
         switch (normalized) {
             case "key": {
                 if (args.size() < 2) {
-                    return ActionResult.failed("usage: key <tap|press|hold|down|up> <key> [times] [interval]");
+                    return ActionResult.failed("usage: key <tap|press|hold|down|up> <key> [times] [interval]"
+                            + " | key <key> once|continuous|interval <ticks>");
+                }
+                // ActionPack 风格写法：key <key> once|continuous|interval [ticks]（如 key attack continuous / key use interval 5）
+                FakeKey firstKey = FakeKey.byName(args.get(0));
+                String second = args.get(1).toLowerCase();
+                if (firstKey != null && (second.equals("once") || second.equals("continuous") || second.equals("interval"))) {
+                    switch (second) {
+                        case "once":
+                            return controller.keys().once(firstKey);
+                        case "continuous":
+                            return controller.keys().continuous(firstKey);
+                        default: {
+                            int interval = args.size() > 2 ? Integer.parseInt(args.get(2)) : 5;
+                            return controller.keys().interval(firstKey, interval);
+                        }
+                    }
                 }
                 String mode = args.get(0).toLowerCase();
                 FakeKey key = FakeKey.byName(args.get(1));
@@ -80,24 +102,165 @@ public final class ActionDispatcher {
                     case "up":
                         return controller.keys().up(key);
                     default:
-                        return ActionResult.failed("unknown key mode: " + mode);
+                        return ActionResult.failed("unknown key mode: " + mode
+                                + " (use tap|press|hold|down|up <key>, or <key> once|continuous|interval <ticks>)");
                 }
+            }
+            case "stop": {
+                ActionResult stopped = controller.keys().stopAll();
+                if (controller.actions().navigation().cancel("stop")) {
+                    return ActionResult.success(stopped.message() + ", navigation");
+                }
+                return stopped;
+            }
+            case "trigger": {
+                return WorldTriggers.handle(controller.player().serverLevel(), args);
+            }
+            case "raycast": {
+                require(args, 6, "raycast <x1 y1 z1> <x2 y2 z2> [collider|outline|visual] [none|source_only|any|water]");
+                Vec3 from = new Vec3(Double.parseDouble(args.get(0)), Double.parseDouble(args.get(1)),
+                        Double.parseDouble(args.get(2)));
+                Vec3 to = new Vec3(Double.parseDouble(args.get(3)), Double.parseDouble(args.get(4)),
+                        Double.parseDouble(args.get(5)));
+                ClipContext.Block shape = ClipContext.Block.COLLIDER;
+                if (args.size() > 6) {
+                    switch (args.get(6).toLowerCase()) {
+                        case "collider" -> shape = ClipContext.Block.COLLIDER;
+                        case "outline" -> shape = ClipContext.Block.OUTLINE;
+                        case "visual" -> shape = ClipContext.Block.VISUAL;
+                        default -> {
+                            return ActionResult.failed("unknown raycast shape: " + args.get(6)
+                                    + " (use collider|outline|visual)");
+                        }
+                    }
+                }
+                ClipContext.Fluid fluid = ClipContext.Fluid.NONE;
+                if (args.size() > 7) {
+                    switch (args.get(7).toLowerCase()) {
+                        case "none" -> fluid = ClipContext.Fluid.NONE;
+                        case "source_only" -> fluid = ClipContext.Fluid.SOURCE_ONLY;
+                        case "any" -> fluid = ClipContext.Fluid.ANY;
+                        case "water" -> fluid = ClipContext.Fluid.WATER;
+                        default -> {
+                            return ActionResult.failed("unknown raycast fluid: " + args.get(7)
+                                    + " (use none|source_only|any|water)");
+                        }
+                    }
+                }
+                ServerPlayer player = controller.player();
+                BlockHitResult hit = player.serverLevel().clip(new ClipContext(from, to, shape, fluid, player));
+                if (hit.getType() == HitResult.Type.BLOCK) {
+                    var state = player.serverLevel().getBlockState(hit.getBlockPos());
+                    String blockId = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
+                    Map<String, Object> data = new LinkedHashMap<>();
+                    data.put("type", "block");
+                    data.put("block", blockId);
+                    data.put("pos", hit.getBlockPos().toShortString());
+                    data.put("face", hit.getDirection().getName());
+                    return ActionResult.success("hit block " + blockId + " at " + hit.getBlockPos().toShortString()
+                            + " face=" + hit.getDirection().getName(), data);
+                }
+                return ActionResult.success("miss", Map.of("type", "miss"));
+            }
+            case "jump": {
+                return controller.keys().tap(com.lisheng.exfakeplayer.api.FakeKey.JUMP);
+            }
+            case "wakeup": {
+                return actions.wakeUp();
+            }
+            case "packets": {
+                String sub = args.isEmpty() ? "status" : args.get(0).toLowerCase();
+                if (sub.equals("clear")) {
+                    controller.client().clearPacketLog();
+                    return ActionResult.success("cleared packet log");
+                }
+                if (sub.equals("status")) {
+                    var client = controller.client();
+                    return ActionResult.success("packets=" + client.receivedPackets()
+                            + " types=" + client.packetTypeCounts().size()
+                            + " notes=" + client.packetNotes().size());
+                }
+                return ActionResult.failed("usage: packets clear | packets status");
             }
             case "look": {
                 require(args, 2, "look <yaw> <pitch>");
                 return actions.look(Float.parseFloat(args.get(0)), Float.parseFloat(args.get(1)));
             }
             case "lookat": {
-                require(args, 3, "lookat <x> <y> <z>");
+                if (args.size() >= 2 && args.get(0).equalsIgnoreCase("entity")) {
+                    return actions.lookAtEntity(args.get(1), args.size() > 2 ? args.get(2) : "eyes");
+                }
+                require(args, 3, "lookat <x> <y> <z> | lookat entity <selector> [eyes|feet|closest]");
                 return actions.lookAt(new net.minecraft.world.phys.Vec3(
                         Double.parseDouble(args.get(0)), Double.parseDouble(args.get(1)), Double.parseDouble(args.get(2))));
             }
             case "move":
-            case "teleport":
-            case "goto": {
+            case "teleport": {
                 require(args, 3, "move <x> <y> <z>");
                 return actions.teleport(Double.parseDouble(args.get(0)),
                         Double.parseDouble(args.get(1)), Double.parseDouble(args.get(2)));
+            }
+            case "goto": {
+                require(args, 3, "goto <x> <y> <z> [tol <d>] [timeout <ticks>]");
+                double x = Double.parseDouble(args.get(0));
+                double y = Double.parseDouble(args.get(1));
+                double z = Double.parseDouble(args.get(2));
+                double tol = 0.8D;
+                int timeout = 600;
+                for (int i = 3; i < args.size(); i++) {
+                    String token = args.get(i).toLowerCase();
+                    if (token.equals("tol") && i + 1 < args.size()) {
+                        tol = Double.parseDouble(args.get(++i));
+                    } else if (token.equals("timeout") && i + 1 < args.size()) {
+                        timeout = Integer.parseInt(args.get(++i));
+                    } else {
+                        try {
+                            tol = Double.parseDouble(token);
+                        } catch (NumberFormatException e) {
+                            return ActionResult.failed("unknown goto option: " + args.get(i) + " (use tol <d> | timeout <ticks>)");
+                        }
+                    }
+                }
+                if (!(tol > 0.0D)) {
+                    return ActionResult.failed("tol must be > 0");
+                }
+                return actions.navigation().startGoto(new Vec3(x, y, z), tol, timeout, completion);
+            }
+            case "follow": {
+                require(args, 1, "follow <selector> [distance] [timeout <ticks>]");
+                double distance = 2.0D;
+                int timeout = 600;
+                for (int i = 1; i < args.size(); i++) {
+                    String token = args.get(i).toLowerCase();
+                    if (token.equals("timeout") && i + 1 < args.size()) {
+                        timeout = Integer.parseInt(args.get(++i));
+                    } else {
+                        try {
+                            distance = Double.parseDouble(token);
+                        } catch (NumberFormatException e) {
+                            return ActionResult.failed("unknown follow option: " + args.get(i) + " (use [distance] [timeout <ticks>])");
+                        }
+                    }
+                }
+                return actions.navigation().startFollow(args.get(0), distance, timeout, completion);
+            }
+            case "collect": {
+                require(args, 1, "collect <itemId|nearest> [radius] [timeout <ticks>]");
+                double radius = 8.0D;
+                int timeout = 600;
+                for (int i = 1; i < args.size(); i++) {
+                    String token = args.get(i).toLowerCase();
+                    if (token.equals("timeout") && i + 1 < args.size()) {
+                        timeout = Integer.parseInt(args.get(++i));
+                    } else {
+                        try {
+                            radius = Double.parseDouble(token);
+                        } catch (NumberFormatException e) {
+                            return ActionResult.failed("unknown collect option: " + args.get(i) + " (use [radius] [timeout <ticks>])");
+                        }
+                    }
+                }
+                return actions.navigation().startCollect(args.get(0), radius, timeout, completion);
             }
             case "mine": {
                 BlockPos pos = args.size() >= 3 ? parsePos(args, 0) : null;
@@ -155,8 +318,26 @@ public final class ActionDispatcher {
                 return actions.selectSlot(Integer.parseInt(args.get(0)));
             }
             case "drop": {
-                boolean all = !args.isEmpty() && args.get(0).equalsIgnoreCase("all");
-                return actions.drop(all);
+                // drop | drop all | drop mainhand [all] | drop offhand [all] | drop slot:<0-40> [all]
+                boolean all = false;
+                String target = "mainhand";
+                for (String arg : args) {
+                    String lower = arg.toLowerCase();
+                    if (lower.equals("all")) {
+                        all = true;
+                    } else if (lower.equals("one")) {
+                        all = false;
+                    } else if (lower.equals("mainhand") || lower.equals("hand") || lower.equals("selected")) {
+                        target = "mainhand";
+                    } else if (lower.equals("offhand") || lower.equals("slot:offhand")) {
+                        target = "offhand";
+                    } else if (lower.startsWith("slot:") || lower.chars().allMatch(Character::isDigit)) {
+                        target = lower;
+                    } else {
+                        return ActionResult.failed("usage: drop [mainhand|offhand|slot:<0-40>] [all]");
+                    }
+                }
+                return actions.drop(target, all);
             }
             case "swap":
             case "swapoffhand":
@@ -354,6 +535,41 @@ public final class ActionDispatcher {
                         return actions.fixtures().resetPlayer();
                     case "playerdata":
                         return actions.fixtures().resetPlayerData();
+                    case "save": {
+                        require(args, 8, "fixture save <name> <x1> <y1> <z1> <x2> <y2> <z2>");
+                        return actions.fixtures().saveRegion(args.get(1), parsePos(args, 2), parsePos(args, 5));
+                    }
+                    case "paste": {
+                        require(args, 2, "fixture paste <name> [at <x> <y> <z>]");
+                        BlockPos at = null;
+                        int offset = args.size() > 2 && args.get(2).equalsIgnoreCase("at") ? 3 : 2;
+                        if (args.size() > offset) {
+                            if (args.size() < offset + 3) {
+                                return ActionResult.failed("usage: fixture paste <name> [at <x> <y> <z>]");
+                            }
+                            at = parsePos(args, offset);
+                        }
+                        return actions.fixtures().pasteRegion(args.get(1), at);
+                    }
+                    case "box": {
+                        require(args, 7, "fixture box <x1> <y1> <z1> <x2> <y2> <z2> [blockId]");
+                        return actions.fixtures().box(parsePos(args, 1), parsePos(args, 4),
+                                args.size() > 7 ? args.get(7) : null);
+                    }
+                    case "clearitems": {
+                        int radius = args.size() > 1 ? Integer.parseInt(args.get(1)) : 16;
+                        return actions.fixtures().clearItems(radius);
+                    }
+                    case "playerstate": {
+                        require(args, 3, "fixture playerstate save|restore <name>");
+                        if (args.get(1).equalsIgnoreCase("save")) {
+                            return actions.fixtures().savePlayerState(args.get(2));
+                        }
+                        if (args.get(1).equalsIgnoreCase("restore")) {
+                            return actions.fixtures().restorePlayerState(args.get(2));
+                        }
+                        return ActionResult.failed("usage: fixture playerstate save|restore <name>");
+                    }
                     default: {
                         var pluginFixture = com.lisheng.exfakeplayer.server.plugin.PluginManager
                                 .fixture(args.get(0));

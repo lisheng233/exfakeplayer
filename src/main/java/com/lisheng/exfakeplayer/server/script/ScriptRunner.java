@@ -8,6 +8,10 @@ import com.lisheng.exfakeplayer.api.ActionResult;
 import com.lisheng.exfakeplayer.server.FakePlayerController;
 import com.lisheng.exfakeplayer.server.FakePlayerManager;
 import com.lisheng.exfakeplayer.server.action.ActionDispatcher;
+import com.lisheng.exfakeplayer.server.action.SpawnOptions;
+import com.lisheng.exfakeplayer.server.action.WorldTriggers;
+import com.lisheng.exfakeplayer.server.event.EventLog;
+import com.lisheng.exfakeplayer.server.tick.TickControl;
 import com.lisheng.exfakeplayer.util.ExFileUtils;
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -16,7 +20,9 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.arguments.selector.EntitySelector;
 import net.minecraft.commands.arguments.selector.EntitySelectorParser;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NumericTag;
@@ -27,13 +33,24 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.Container;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.npc.InventoryCarrier;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.Property;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
@@ -44,6 +61,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * 单个脚本的运行实例。每 tick 推进一步；需要多 tick 的动作通过调度器回调恢复。
@@ -66,6 +84,7 @@ public final class ScriptRunner {
     private final String runId;
     private final String scriptName;
     private final List<ScriptParser.ScriptOp> ops;
+    private final Map<String, List<ScriptParser.ScriptOp>> branches;
     @Nullable
     private final CommandSourceStack initiator;
     private final boolean failFast;
@@ -77,6 +96,7 @@ public final class ScriptRunner {
     private final Path xmlFile;
     private final List<CaseRecord> cases = new ArrayList<>();
     private final Map<String, String> variables = new HashMap<>();
+    private final Map<String, String> forkedRuns = new HashMap<>();
     private int pc;
     private int waitTicks;
     private boolean pending;
@@ -92,6 +112,18 @@ public final class ScriptRunner {
     private int waitUntilLine;
     private int waitUntilStartedTick;
     private String lastWaitMessage = "";
+    // fork / join 等待状态
+    @Nullable
+    private String joinRunId;
+    private String joinLabel = "";
+    private int joinLine;
+    private long joinDeadline;
+    private int joinStartedTick;
+    // wait N fast：等待结束时恢复之前的 sprint 状态
+    private boolean fastWaitActive;
+    private boolean fastWaitPrevSprint;
+    // 循环回跳计数（防止 while 死循环）
+    private int backwardJumps;
 
     /**
      * 单个"用例"记录：每个断言/动作/capture 一条，供 JSON/JUnit 输出与 CI 定位。
@@ -101,15 +133,18 @@ public final class ScriptRunner {
                               @Nullable Map<String, Object> data) {
     }
 
-    ScriptRunner(ScriptManager manager, String runId, String scriptName, List<ScriptParser.ScriptOp> ops,
-                 @Nullable CommandSourceStack initiator, boolean failFast, int maxTicks) {
+    ScriptRunner(ScriptManager manager, String runId, String scriptName, ScriptParser.ParsedScript parsed,
+                 @Nullable CommandSourceStack initiator, boolean failFast, int maxTicks,
+                 Map<String, String> initialVariables) {
         this.manager = manager;
         this.runId = runId;
         this.scriptName = scriptName;
-        this.ops = ops;
+        this.ops = new ArrayList<>(parsed.ops());
+        this.branches = parsed.branches();
         this.initiator = initiator;
         this.failFast = failFast;
         this.maxTicks = maxTicks;
+        this.variables.putAll(initialVariables);
         this.startTick = manager.server().getTickCount();
         Path results = manager.resultsDirectory();
         this.logFile = results.resolve(runId + ".log");
@@ -160,6 +195,23 @@ public final class ScriptRunner {
         return variables;
     }
 
+    @Nullable
+    CommandSourceStack initiator() {
+        return initiator;
+    }
+
+    boolean failFast() {
+        return failFast;
+    }
+
+    int maxTicks() {
+        return maxTicks;
+    }
+
+    Map<String, List<ScriptParser.ScriptOp>> branches() {
+        return branches;
+    }
+
     void tick() {
         if (this.state != State.RUNNING || this.pending) {
             return;
@@ -189,10 +241,19 @@ public final class ScriptRunner {
                     "OK", condition.message(), condition.data());
             this.waitUntilArgs = null;
         }
+        if (this.joinRunId != null) {
+            if (!this.pollJoin()) {
+                return;
+            }
+        }
         int executed = 0;
-        while (this.state == State.RUNNING && !this.pending && this.waitUntilArgs == null && executed < 200) {
+        while (this.state == State.RUNNING && !this.pending && this.waitUntilArgs == null
+                && this.joinRunId == null && executed < 200) {
             if (this.waitTicks > 0) {
                 this.waitTicks--;
+                if (this.waitTicks == 0 && this.fastWaitActive) {
+                    this.finishFastWait();
+                }
                 return;
             }
             if (this.pc >= this.ops.size()) {
@@ -214,6 +275,119 @@ public final class ScriptRunner {
         }
     }
 
+    private void finishFastWait() {
+        this.fastWaitActive = false;
+        TickControl.setSprinting(this.fastWaitPrevSprint);
+        this.logLine("fast wait finished (sprint=" + this.fastWaitPrevSprint + ")");
+    }
+
+    private void handleSnapshot(ScriptParser.ScriptOp op, List<String> args) {
+        if (args.isEmpty()) {
+            this.handleResult(op, "snapshot", ActionResult.failed("usage: snapshot save/clear/list"));
+            return;
+        }
+        String sub = args.get(0).toLowerCase(Locale.ROOT);
+        switch (sub) {
+            case "save": {
+                if (args.size() < 8) {
+                    this.handleResult(op, "snapshot save", ActionResult.failed("usage: snapshot save <name> <x1 y1 z1> <x2 y2 z2>"));
+                    return;
+                }
+                BlockPos a;
+                BlockPos b;
+                try {
+                    a = parseBlockPos(args, 2);
+                    b = parseBlockPos(args, 5);
+                } catch (IllegalArgumentException e) {
+                    this.handleResult(op, "snapshot save", ActionResult.failed(e.getMessage()));
+                    return;
+                }
+                try {
+                    int volume = SnapshotStore.save(this.manager.server(), this.observationLevel(), args.get(1), a, b);
+                    this.handleResult(op, "snapshot save " + args.get(1),
+                            ActionResult.success("saved snapshot '" + args.get(1) + "' (" + volume + " blocks)"));
+                } catch (IllegalArgumentException e) {
+                    this.handleResult(op, "snapshot save " + args.get(1), ActionResult.failed(e.getMessage()));
+                }
+                return;
+            }
+            case "clear": {
+                if (args.size() < 2) {
+                    this.handleResult(op, "snapshot clear", ActionResult.failed("usage: snapshot clear <name>"));
+                    return;
+                }
+                boolean removed = SnapshotStore.clear(this.manager.server(), args.get(1));
+                this.handleResult(op, "snapshot clear " + args.get(1),
+                        removed ? ActionResult.success("cleared snapshot '" + args.get(1) + "'")
+                                : ActionResult.failed("snapshot not found: " + args.get(1)));
+                return;
+            }
+            case "list": {
+                var names = SnapshotStore.names(this.manager.server());
+                this.handleResult(op, "snapshot list",
+                        ActionResult.success("snapshots: " + (names.isEmpty() ? "(none)" : names)));
+                return;
+            }
+            default:
+                this.handleResult(op, "snapshot", ActionResult.failed("usage: snapshot save <name> <x1 y1 z1> <x2 y2 z2> | snapshot clear <name> | snapshot list"));
+        }
+    }
+
+    public static double averageMspt(MinecraftServer server) {
+        long[] times = server.getTickTimesNanos();
+        long sum = 0L;
+        int n = 0;
+        for (long t : times) {
+            if (t > 0L) {
+                sum += t;
+                n++;
+            }
+        }
+        return n == 0 ? 0.0D : (double) sum / n / 1_000_000.0D;
+    }
+
+    private static String availableProperties(BlockState state) {
+        StringBuilder sb = new StringBuilder();
+        for (Property<?> p : state.getProperties()) {
+            if (sb.length() > 0) {
+                sb.append(',');
+            }
+            sb.append(p.getName());
+        }
+        return sb.length() == 0 ? "(none)" : sb.toString();
+    }
+
+    @Nullable
+    private static net.minecraft.core.Holder<net.minecraft.world.entity.ai.attributes.Attribute> resolveAttribute(String text) {
+        String id = text.contains(":") ? text : "minecraft:" + text;
+        ResourceLocation rl = ResourceLocation.tryParse(id);
+        if (rl == null) {
+            return null;
+        }
+        return BuiltInRegistries.ATTRIBUTE.getHolder(rl).orElse(null);
+    }
+
+    private static String inventorySnapshot(ServerPlayer player) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("{\"selected\":").append(player.getInventory().selected).append(",\"slots\":{");
+        boolean first = true;
+        for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
+            ItemStack stack = player.getInventory().getItem(i);
+            if (stack.isEmpty()) {
+                continue;
+            }
+            if (!first) {
+                sb.append(',');
+            }
+            first = false;
+            sb.append('"').append(i).append("\":\"")
+                    .append(BuiltInRegistries.ITEM.getKey(stack.getItem()))
+                    .append(" x").append(stack.getCount()).append("\"");
+        }
+        sb.append("}}");
+        return sb.toString();
+    }
+
     private void execute(ScriptParser.ScriptOp op) {
         this.opStartedTick = this.manager.server().getTickCount();
         List<String> args = this.substituteArgs(op.args());
@@ -222,6 +396,86 @@ public final class ScriptRunner {
                 int ticks = Integer.parseInt(args.get(0));
                 this.waitTicks = Math.max(1, ticks);
                 this.logLine("wait " + ticks);
+                return;
+            }
+            case WAIT_FAST: {
+                int ticks = Integer.parseInt(args.get(0));
+                this.fastWaitPrevSprint = TickControl.isSprinting();
+                TickControl.setSprinting(true);
+                this.fastWaitActive = true;
+                this.waitTicks = Math.max(1, ticks);
+                this.logLine("wait " + ticks + " fast (sprint until finished)");
+                return;
+            }
+            case TICK: {
+                ActionResult result = TickControl.handle(args);
+                this.handleResult(op, "tick " + String.join(" ", args), result);
+                return;
+            }
+            case CLEAR_EVENTS: {
+                EventLog.get(this.manager.server()).clear();
+                this.handleResult(op, "clearevents", ActionResult.success("cleared event log"));
+                return;
+            }
+            case TRIGGER: {
+                ActionResult result = WorldTriggers.handle(this.observationLevel(), args);
+                this.handleResult(op, "trigger " + String.join(" ", args), result);
+                return;
+            }
+            case SNAPSHOT: {
+                this.handleSnapshot(op, args);
+                return;
+            }
+            case FORK: {
+                String label = args.get(0);
+                List<ScriptParser.ScriptOp> branchOps = this.branches.get(label);
+                if (branchOps == null) {
+                    this.handleResult(op, "fork " + label,
+                            ActionResult.failed("unknown fork branch: " + label));
+                    return;
+                }
+                ScriptRunner fork = this.manager.startFork(this, label, branchOps);
+                this.forkedRuns.put(label, fork.runId());
+                this.handleResult(op, "fork " + label,
+                        ActionResult.success("forked '" + label + "' as " + fork.runId()));
+                return;
+            }
+            case JOIN: {
+                this.startJoin(op, args);
+                return;
+            }
+            case JUMP: {
+                int target = op.jumpTarget();
+                if (target < this.pc - 1) {
+                    this.backwardJumps++;
+                    if (this.backwardJumps > 200000) {
+                        this.recordFailure(op.line(), "loop",
+                                "line " + op.line() + ": loop iteration limit exceeded (possible infinite loop)");
+                        if (this.failFast) {
+                            this.finish(State.FAILED, "loop iteration limit exceeded at line " + op.line());
+                        }
+                        return;
+                    }
+                }
+                this.pc = target;
+                return;
+            }
+            case JUMP_IF_FALSE: {
+                List<String> cond = this.substituteArgs(op.cond());
+                boolean matched;
+                try {
+                    matched = this.evaluateCondition(cond);
+                } catch (Throwable t) {
+                    this.recordFailure(op.line(), "if",
+                            "line " + op.line() + ": condition error: " + t.getMessage());
+                    if (this.failFast) {
+                        this.finish(State.FAILED, "line " + op.line() + " condition error");
+                    }
+                    return;
+                }
+                if (!matched) {
+                    this.pc = op.jumpTarget();
+                }
                 return;
             }
             case SAY: {
@@ -429,7 +683,7 @@ public final class ScriptRunner {
     private ActionResult evaluateWaitUntil(List<String> args) {
         String head = args.get(0).toLowerCase(Locale.ROOT);
         if (head.equals("block") || head.equals("blocknbt") || head.equals("entity")
-                || head.equals("container") || head.equals("var")) {
+                || head.equals("container") || head.equals("var") || head.equals("event")) {
             return this.evalServerAssert(args);
         }
         String playerName = args.get(0);
@@ -443,33 +697,132 @@ public final class ScriptRunner {
         return evalPlayerAssertStatic(controller, args.subList(1, args.size()));
     }
 
+    /**
+     * 条件求值（if / elif / while）：复用 waituntil 条件语法，支持前缀 {@code not} 取反。
+     */
+    private boolean evaluateCondition(List<String> cond) {
+        if (cond.isEmpty()) {
+            throw new IllegalArgumentException("empty condition");
+        }
+        boolean negate = cond.get(0).equalsIgnoreCase("not");
+        List<String> args = negate ? cond.subList(1, cond.size()) : cond;
+        if (args.isEmpty()) {
+            throw new IllegalArgumentException("empty condition after 'not'");
+        }
+        ActionResult result = this.evaluateWaitUntil(args);
+        return negate != result.isSuccess();
+    }
+
+    // ------------------------------------------------------------------
+    // fork / join
+    // ------------------------------------------------------------------
+
+    private void startJoin(ScriptParser.ScriptOp op, List<String> args) {
+        String label = args.get(0);
+        int timeout = 600;
+        for (int i = 1; i < args.size(); i++) {
+            if (args.get(i).equalsIgnoreCase("timeout") && i + 1 < args.size()) {
+                timeout = Integer.parseInt(args.get(i + 1));
+                break;
+            }
+        }
+        String runId = this.forkedRuns.get(label);
+        if (runId == null) {
+            this.handleResult(op, "join " + label, ActionResult.failed(
+                    "no fork named '" + label + "' (declare it with: fork " + label + " { ... })"));
+            return;
+        }
+        this.joinRunId = runId;
+        this.joinLabel = label;
+        this.joinLine = op.line();
+        this.joinStartedTick = this.manager.server().getTickCount();
+        this.joinDeadline = this.joinStartedTick + Math.max(1, timeout);
+        this.logLine("join " + label + " (" + runId + ") start, timeout=" + timeout + "t");
+    }
+
+    /** 返回 true 表示 join 已结束（成功或失败都已记录），可以继续执行下一条指令。 */
+    private boolean pollJoin() {
+        long now = this.manager.server().getTickCount();
+        ScriptRunner branch = this.manager.find(this.joinRunId);
+        if (branch != null && branch.state() == State.RUNNING) {
+            if (now > this.joinDeadline) {
+                this.joinRunId = null;
+                this.recordFailure(this.joinLine, "join",
+                        "line " + this.joinLine + ": join '" + this.joinLabel + "' timed out after "
+                                + (now - this.joinStartedTick) + " ticks");
+                if (this.failFast) {
+                    this.finish(State.FAILED, "join timed out at line " + this.joinLine);
+                }
+                return false;
+            }
+            return false;
+        }
+        String label = this.joinLabel;
+        int line = this.joinLine;
+        long started = this.joinStartedTick;
+        this.joinRunId = null;
+        if (branch != null && branch.state() == State.COMPLETED && branch.failureCount() == 0) {
+            String msg = "branch '" + label + "' completed ok=" + branch.successCount();
+            this.successCount++;
+            this.logLine("line " + line + " [join " + label + "] OK: " + msg);
+            this.addCase(started, line, "JOIN", "join " + label, "OK", msg, null);
+            return true;
+        }
+        String stateText = branch == null ? "missing" : branch.state().name();
+        String reason = branch == null || branch.finishReason() == null ? "" : " (" + branch.finishReason() + ")";
+        String failures = branch != null && branch.failureCount() > 0 ? " failures=" + branch.failureCount() : "";
+        this.recordFailure(line, "join", "line " + line + ": join '" + label + "' failed: "
+                + stateText + reason + failures);
+        if (this.failFast) {
+            this.finish(State.FAILED, "line " + line + " join '" + label + "' failed");
+            return false;
+        }
+        return true;
+    }
+
     // ------------------------------------------------------------------
     // spawn / 玩家动作
     // ------------------------------------------------------------------
 
     private void handleSpawn(ScriptParser.ScriptOp op, List<String> args) {
         String name = args.get(0);
-        Vec3 pos;
-        ServerLevel level;
-        float yaw = 0;
-        float pitch = 0;
-        if (args.size() >= 5) {
-            pos = new Vec3(Double.parseDouble(args.get(2)), Double.parseDouble(args.get(3)),
-                    Double.parseDouble(args.get(4)));
-            level = this.initiator != null ? this.initiator.getLevel() : this.manager.server().overworld();
-            if (args.size() >= 6) {
-                yaw = Float.parseFloat(args.get(5));
-            }
-        } else if (this.initiator != null) {
-            pos = this.initiator.getPosition();
-            level = this.initiator.getLevel();
-            yaw = this.initiator.getRotation().y;
-            pitch = this.initiator.getRotation().x;
-        } else {
-            pos = Vec3.atBottomCenterOf(this.manager.server().overworld().getSharedSpawnPos());
-            level = this.manager.server().overworld();
+        MinecraftServer server = this.manager.server();
+        ServerLevel defaultLevel = this.initiator != null ? this.initiator.getLevel() : server.overworld();
+        Vec3 defaultPos = this.initiator != null ? this.initiator.getPosition()
+                : Vec3.atBottomCenterOf(server.overworld().getSharedSpawnPos());
+        float defaultYaw = this.initiator != null ? this.initiator.getRotation().y : 0.0F;
+        float defaultPitch = this.initiator != null ? this.initiator.getRotation().x : 0.0F;
+        SpawnOptions options = SpawnOptions.parse(server, args.subList(1, args.size()), defaultPos);
+        if (options.error != null) {
+            this.handleResult(op, "spawn " + name, ActionResult.failed(options.error));
+            return;
         }
-        ActionResult result = FakePlayerManager.get(this.manager.server()).spawn(name, level, pos, yaw, pitch, null);
+        ServerLevel level = options.level != null ? options.level : defaultLevel;
+        Vec3 pos;
+        if (options.pos != null) {
+            pos = options.pos;
+        } else if (level != defaultLevel) {
+            // 指定了其它维度但没给坐标：使用该维度的世界出生点
+            pos = Vec3.atBottomCenterOf(level.getSharedSpawnPos());
+        } else {
+            pos = defaultPos;
+        }
+        float yaw = options.yaw != null ? options.yaw : defaultYaw;
+        float pitch = options.pitch != null ? options.pitch : defaultPitch;
+        ActionResult result = FakePlayerManager.get(server).spawn(name, level, pos, yaw, pitch, null);
+        if (result.isSuccess() && options.gameMode != null) {
+            FakePlayerController controller = FakePlayerManager.get(server).get(name);
+            if (controller != null) {
+                ActionResult gm = controller.actions().setGameMode(options.gameMode.getName());
+                if (gm.isOk()) {
+                    result = ActionResult.success(result.message() + " gamemode=" + options.gameMode.getName(),
+                            result.data());
+                } else {
+                    result = ActionResult.success(result.message() + " (gamemode not applied: " + gm.message() + ")",
+                            result.data());
+                }
+            }
+        }
         this.handleResult(op, "spawn " + name, result);
     }
 
@@ -652,6 +1005,16 @@ public final class ScriptRunner {
                     return ActionResult.failed("variable '" + args.get(1) + "' is not defined");
                 }
                 if (args.size() >= 4) {
+                    if (args.get(2).equalsIgnoreCase("contains")) {
+                        String needle = String.join(" ", args.subList(3, args.size()));
+                        Map<String, Object> data = new LinkedHashMap<>();
+                        data.put("actual", actual);
+                        data.put("expected", needle);
+                        data.put("op", "contains");
+                        return actual.contains(needle)
+                                ? ActionResult.success("var " + args.get(1) + " contains '" + needle + "'", data)
+                                : ActionResult.failed("var " + args.get(1) + " '" + actual + "' does not contain '" + needle + "'", data);
+                    }
                     double expected = Double.parseDouble(args.get(3));
                     double actualNum;
                     try {
@@ -666,6 +1029,7 @@ public final class ScriptRunner {
                         case "<", "below" -> actualNum < expected;
                         case "<=" -> actualNum <= expected;
                         case "=", "==" -> Math.abs(actualNum - expected) < 1e-6D;
+                        case "!=", "<>" -> Math.abs(actualNum - expected) >= 1e-6D;
                         default -> false;
                     };
                     Map<String, Object> data = new LinkedHashMap<>();
@@ -713,6 +1077,24 @@ public final class ScriptRunner {
                     }
                     return ActionResult.failed("selector " + selectorText + " matched " + count
                             + " entities, expected " + (expectPresent ? "at least 1" : "none"));
+                }
+                if (field.equals("count")) {
+                    if (args.size() < 5) {
+                        return ActionResult.failed("usage: assert entity <selector> count <op> <n>");
+                    }
+                    int count;
+                    try {
+                        count = countSelectorMatches(selectorText, this.observationSource());
+                    } catch (IllegalArgumentException e) {
+                        return ActionResult.failed(e.getMessage());
+                    }
+                    double expected;
+                    try {
+                        expected = Double.parseDouble(args.get(4));
+                    } catch (NumberFormatException e) {
+                        return ActionResult.failed("invalid count value: " + args.get(4));
+                    }
+                    return compareNumeric("entity " + selectorText + " count", count, args.get(3), expected);
                 }
                 Entity entity;
                 try {
@@ -764,7 +1146,103 @@ public final class ScriptRunner {
                                     + " for " + duration + " ticks (amp " + amplifier + ")")
                             : result;
                 }
-                return ActionResult.failed("unknown entity assert field: " + args.get(2) + " (use health|effect|exists)");
+                if (field.equals("holding")) {
+                    if (args.size() < 4) {
+                        return ActionResult.failed("usage: assert entity <selector> holding <itemId> | holding offhand:<itemId>");
+                    }
+                    if (!(entity instanceof LivingEntity living)) {
+                        return ActionResult.failed("entity " + selectorText + " is not a LivingEntity");
+                    }
+                    String spec = args.get(3);
+                    boolean offhand = spec.toLowerCase(Locale.ROOT).startsWith("offhand:");
+                    String itemId = normalizeItemId(offhand ? spec.substring(8) : spec);
+                    ItemStack held = offhand ? living.getOffhandItem() : living.getMainHandItem();
+                    String actual = held.isEmpty() ? "minecraft:air"
+                            : BuiltInRegistries.ITEM.getKey(held.getItem()).toString();
+                    Map<String, Object> data = new LinkedHashMap<>();
+                    data.put("actual", actual);
+                    data.put("expected", itemId);
+                    data.put("op", "=");
+                    return actual.equals(itemId)
+                            ? ActionResult.success("entity " + selectorText + (offhand ? " offhand" : " main hand")
+                                    + " holds " + actual, data)
+                            : ActionResult.failed("entity " + selectorText + (offhand ? " offhand" : " main hand")
+                                    + " holds " + actual + " instead of " + itemId, data);
+                }
+                if (field.equals("inventory")) {
+                    if (args.size() < 4) {
+                        return ActionResult.failed("usage: assert entity <selector> inventory <itemId> [minCount]");
+                    }
+                    String itemId = normalizeItemId(args.get(3));
+                    int min = args.size() > 4 ? Integer.parseInt(args.get(4)) : 1;
+                    int total = 0;
+                    if (entity instanceof Player p) {
+                        for (int i = 0; i < p.getInventory().getContainerSize(); i++) {
+                            ItemStack s = p.getInventory().getItem(i);
+                            if (!s.isEmpty() && BuiltInRegistries.ITEM.getKey(s.getItem()).toString().equals(itemId)) {
+                                total += s.getCount();
+                            }
+                        }
+                    } else if (entity instanceof InventoryCarrier carrier) {
+                        var inv = carrier.getInventory();
+                        for (int i = 0; i < inv.getContainerSize(); i++) {
+                            ItemStack s = inv.getItem(i);
+                            if (!s.isEmpty() && BuiltInRegistries.ITEM.getKey(s.getItem()).toString().equals(itemId)) {
+                                total += s.getCount();
+                            }
+                        }
+                    } else {
+                        return ActionResult.failed("entity " + selectorText + " has no inventory ("
+                                + entity.getClass().getSimpleName() + ")");
+                    }
+                    return compareNumeric("entity " + selectorText + " inventory " + itemId, total, ">=", min);
+                }
+                if (field.equals("nbt")) {
+                    if (args.size() < 5) {
+                        return ActionResult.failed("usage: assert entity <selector> nbt <nbtPath> [<op>] <value>");
+                    }
+                    String path = args.get(3);
+                    String op;
+                    String expectedText;
+                    if (args.size() >= 6) {
+                        op = args.get(4);
+                        expectedText = String.join(" ", args.subList(5, args.size()));
+                    } else {
+                        op = "=";
+                        expectedText = args.get(4);
+                    }
+                    CompoundTag entityTag = entity.saveWithoutId(new CompoundTag());
+                    Tag valueTag;
+                    try {
+                        valueTag = navigateNbt(entityTag, path);
+                    } catch (IllegalArgumentException e) {
+                        return ActionResult.failed("entity nbt " + selectorText + " " + path + ": " + e.getMessage());
+                    }
+                    return compareText("entity " + selectorText + " nbt " + path, nbtToText(valueTag), op, expectedText);
+                }
+                if (field.equals("touching")) {
+                    if (args.size() < 6) {
+                        return ActionResult.failed("usage: assert entity <selector> touching <x> <y> <z>");
+                    }
+                    BlockPos blockPos;
+                    try {
+                        blockPos = parseBlockPos(args, 3);
+                    } catch (IllegalArgumentException e) {
+                        return ActionResult.failed(e.getMessage());
+                    }
+                    var shape = level.getBlockState(blockPos).getCollisionShape(level, blockPos);
+                    if (shape.isEmpty()) {
+                        return ActionResult.failed("block at " + blockPos.toShortString() + " has no collision shape");
+                    }
+                    AABB box = shape.bounds().move(blockPos);
+                    if (entity.getBoundingBox().intersects(box)) {
+                        return ActionResult.success("entity " + selectorText + " is touching block at " + blockPos.toShortString());
+                    }
+                    return ActionResult.failed("entity " + selectorText + " is not touching block at " + blockPos.toShortString()
+                            + " (entity AABB " + entity.getBoundingBox() + ", block AABB " + box + ")");
+                }
+                return ActionResult.failed("unknown entity assert field: " + args.get(2)
+                        + " (use health|effect|exists|count|holding|inventory|nbt|touching)");
             }
             case "blocknbt": {
                 if (args.size() < 5) {
@@ -847,6 +1325,329 @@ public final class ScriptRunner {
                         : ActionResult.failed("container " + pos.toShortString() + " slot " + slot
                                 + " is " + actual + amount + ", expected " + expected, data);
             }
+            case "event": {
+                if (args.size() < 2) {
+                    return ActionResult.failed("usage: assert event <type> [count <op> <n>] [contains <text...>]"
+                            + " (e.g. assert event pickup count >= 1 | assert event hurt contains bot1)");
+                }
+                String type = args.get(1);
+                String contains = null;
+                String op = ">=";
+                double expected = 1.0D;
+                int i = 2;
+                while (i < args.size()) {
+                    String token = args.get(i).toLowerCase(Locale.ROOT);
+                    if (token.equals("count")) {
+                        if (i + 2 >= args.size()) {
+                            return ActionResult.failed("usage: assert event <type> count <op> <n>");
+                        }
+                        op = args.get(i + 1);
+                        try {
+                            expected = Double.parseDouble(args.get(i + 2));
+                        } catch (NumberFormatException e) {
+                            return ActionResult.failed("invalid event count value: " + args.get(i + 2));
+                        }
+                        i += 3;
+                    } else if (token.equals("contains")) {
+                        if (i + 1 >= args.size()) {
+                            return ActionResult.failed("usage: assert event <type> contains <text...>");
+                        }
+                        contains = String.join(" ", args.subList(i + 1, args.size()));
+                        i = args.size();
+                    } else {
+                        return ActionResult.failed("unknown event assert option: " + args.get(i)
+                                + " (use: count <op> <n> | contains <text...>)");
+                    }
+                }
+                EventLog log = EventLog.get(this.manager.server());
+                int actual = contains == null ? log.count(type) : log.countContaining(type, contains);
+                String what = "event " + type + (contains == null ? "" : " contains '" + contains + "'") + " count";
+                return compareNumeric(what, actual, op, expected);
+            }
+            case "item": {
+                if (args.size() < 3) {
+                    return ActionResult.failed("usage: assert item <itemId|*> count <op> <n> [near <x y z> [radius]]"
+                            + " | assert item <itemId|*> exists|notexists [near <x y z> [radius]]");
+                }
+                String itemSpec = args.get(1);
+                String spec = itemSpec.equals("*") ? "*" : normalizeItemId(itemSpec);
+                String mode = args.get(2).toLowerCase(Locale.ROOT);
+                String op;
+                double expected;
+                int idx;
+                if (mode.equals("count")) {
+                    if (args.size() < 5) {
+                        return ActionResult.failed("usage: assert item <itemId|*> count <op> <n> [near <x y z> [radius]]");
+                    }
+                    op = args.get(3);
+                    try {
+                        expected = Double.parseDouble(args.get(4));
+                    } catch (NumberFormatException e) {
+                        return ActionResult.failed("invalid item count value: " + args.get(4));
+                    }
+                    idx = 5;
+                } else if (mode.equals("exists")) {
+                    op = ">=";
+                    expected = 1.0D;
+                    idx = 3;
+                } else if (mode.equals("notexists")) {
+                    op = "<";
+                    expected = 1.0D;
+                    idx = 3;
+                } else {
+                    return ActionResult.failed("usage: assert item <itemId|*> count <op> <n>|exists|notexists [near <x y z> [radius]]");
+                }
+                AABB area = new AABB(-3.0E7D, -320.0D, -3.0E7D, 3.0E7D, 320.0D, 3.0E7D);
+                if (args.size() > idx) {
+                    if (!args.get(idx).equalsIgnoreCase("near")) {
+                        return ActionResult.failed("expected 'near' at argument " + idx + ", got: " + args.get(idx));
+                    }
+                    if (args.size() < idx + 4) {
+                        return ActionResult.failed("usage: ... near <x> <y> <z> [radius]");
+                    }
+                    double nx;
+                    double ny;
+                    double nz;
+                    double radius;
+                    try {
+                        nx = Double.parseDouble(args.get(idx + 1));
+                        ny = Double.parseDouble(args.get(idx + 2));
+                        nz = Double.parseDouble(args.get(idx + 3));
+                        radius = args.size() > idx + 4 ? Double.parseDouble(args.get(idx + 4)) : 8.0D;
+                    } catch (NumberFormatException e) {
+                        return ActionResult.failed("invalid 'near' coordinate/radius: " + e.getMessage());
+                    }
+                    area = new AABB(nx - radius, ny - radius, nz - radius, nx + radius, ny + radius, nz + radius);
+                }
+                AABB searchArea = area;
+                List<ItemEntity> items = level.getEntitiesOfClass(ItemEntity.class, searchArea,
+                        e -> e.isAlive() && !e.isRemoved() && !e.getItem().isEmpty()
+                                && (spec.equals("*")
+                                || BuiltInRegistries.ITEM.getKey(e.getItem().getItem()).toString().equals(spec)));
+                int total = 0;
+                for (ItemEntity it : items) {
+                    total += it.getItem().getCount();
+                }
+                return compareNumeric("item " + itemSpec + " count (" + items.size() + " entities)", total, op, expected);
+            }
+            case "containerempty": {
+                if (args.size() < 4) {
+                    return ActionResult.failed("usage: assert containerempty <x> <y> <z>");
+                }
+                BlockPos pos;
+                try {
+                    pos = parseBlockPos(args, 1);
+                } catch (IllegalArgumentException e) {
+                    return ActionResult.failed(e.getMessage());
+                }
+                BlockEntity blockEntity = level.getBlockEntity(pos);
+                if (blockEntity == null) {
+                    return ActionResult.failed("no block entity at " + pos.toShortString());
+                }
+                if (!(blockEntity instanceof Container container)) {
+                    return ActionResult.failed("block entity at " + pos.toShortString()
+                            + " is not a container (" + blockEntity.getClass().getSimpleName() + ")");
+                }
+                for (int i = 0; i < container.getContainerSize(); i++) {
+                    ItemStack stack = container.getItem(i);
+                    if (!stack.isEmpty()) {
+                        return ActionResult.failed("container " + pos.toShortString() + " is not empty: slot " + i
+                                + " has " + stack.getCount() + "x "
+                                + BuiltInRegistries.ITEM.getKey(stack.getItem()));
+                    }
+                }
+                return ActionResult.success("container " + pos.toShortString() + " is empty ("
+                        + container.getContainerSize() + " slots)");
+            }
+            case "containercontains": {
+                if (args.size() < 5) {
+                    return ActionResult.failed("usage: assert containercontains <x> <y> <z> <itemId> [count <op> <n>]");
+                }
+                BlockPos pos;
+                try {
+                    pos = parseBlockPos(args, 1);
+                } catch (IllegalArgumentException e) {
+                    return ActionResult.failed(e.getMessage());
+                }
+                String itemId = normalizeItemId(args.get(4));
+                String op = ">=";
+                double expected = 1.0D;
+                if (args.size() >= 6) {
+                    if (args.size() < 8 || !args.get(5).equalsIgnoreCase("count")) {
+                        return ActionResult.failed("usage: assert containercontains <x> <y> <z> <itemId> [count <op> <n>]");
+                    }
+                    op = args.get(6);
+                    try {
+                        expected = Double.parseDouble(args.get(7));
+                    } catch (NumberFormatException e) {
+                        return ActionResult.failed("invalid count value: " + args.get(7));
+                    }
+                }
+                BlockEntity blockEntity = level.getBlockEntity(pos);
+                if (blockEntity == null) {
+                    return ActionResult.failed("no block entity at " + pos.toShortString());
+                }
+                if (!(blockEntity instanceof Container container)) {
+                    return ActionResult.failed("block entity at " + pos.toShortString()
+                            + " is not a container (" + blockEntity.getClass().getSimpleName() + ")");
+                }
+                int total = 0;
+                for (int i = 0; i < container.getContainerSize(); i++) {
+                    ItemStack stack = container.getItem(i);
+                    if (!stack.isEmpty() && BuiltInRegistries.ITEM.getKey(stack.getItem()).toString().equals(itemId)) {
+                        total += stack.getCount();
+                    }
+                }
+                return compareNumeric("container " + pos.toShortString() + " " + itemId + " total", total, op, expected);
+            }
+            case "blockstate": {
+                if (args.size() < 5) {
+                    return ActionResult.failed("usage: assert blockstate <x> <y> <z> <prop=value> [prop=value ...]");
+                }
+                BlockPos pos;
+                try {
+                    pos = parseBlockPos(args, 1);
+                } catch (IllegalArgumentException e) {
+                    return ActionResult.failed(e.getMessage());
+                }
+                BlockState state = level.getBlockState(pos);
+                String blockId = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
+                List<String> actualParts = new ArrayList<>();
+                for (int i = 4; i < args.size(); i++) {
+                    String token = args.get(i);
+                    int eq = token.indexOf('=');
+                    if (eq <= 0 || eq == token.length() - 1) {
+                        return ActionResult.failed("invalid blockstate token '" + token + "' (use prop=value)");
+                    }
+                    String propName = token.substring(0, eq);
+                    String valueText = token.substring(eq + 1);
+                    Property<?> property = null;
+                    for (Property<?> p : state.getProperties()) {
+                        if (p.getName().equalsIgnoreCase(propName)) {
+                            property = p;
+                            break;
+                        }
+                    }
+                    if (property == null) {
+                        return ActionResult.failed("block " + blockId + " at " + pos.toShortString()
+                                + " has no property '" + propName + "' (available: " + availableProperties(state) + ")");
+                    }
+                    Optional<?> parsed = property.getValue(valueText);
+                    if (parsed.isEmpty()) {
+                        return ActionResult.failed("invalid value '" + valueText + "' for property " + propName
+                                + " (possible: " + property.getPossibleValues() + ")");
+                    }
+                    Object actualValue = state.getValue(property);
+                    actualParts.add(property.getName() + "=" + actualValue);
+                    if (!actualValue.equals(parsed.get())) {
+                        return ActionResult.failed("blockstate " + pos.toShortString() + " " + property.getName()
+                                + " is " + actualValue + " instead of " + valueText + " (" + blockId + ")");
+                    }
+                }
+                return ActionResult.success("blockstate " + pos.toShortString() + " matches "
+                        + String.join(" ", actualParts) + " (" + blockId + ")");
+            }
+            case "blocktag": {
+                if (args.size() < 5) {
+                    return ActionResult.failed("usage: assert blocktag <x> <y> <z> <blockTagId>");
+                }
+                BlockPos pos;
+                try {
+                    pos = parseBlockPos(args, 1);
+                } catch (IllegalArgumentException e) {
+                    return ActionResult.failed(e.getMessage());
+                }
+                String tagText = args.get(4);
+                ResourceLocation tagId = ResourceLocation.tryParse(tagText.contains(":") ? tagText : "minecraft:" + tagText);
+                if (tagId == null) {
+                    return ActionResult.failed("invalid block tag id: " + tagText);
+                }
+                TagKey<Block> tag = TagKey.create(Registries.BLOCK, tagId);
+                BlockState state = level.getBlockState(pos);
+                String actual = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
+                if (state.is(tag)) {
+                    return ActionResult.success("block " + actual + " at " + pos.toShortString() + " is in #" + tagId);
+                }
+                return ActionResult.failed("block " + actual + " at " + pos.toShortString() + " is not in #" + tagId);
+            }
+            case "redstone": {
+                if (args.size() < 6) {
+                    return ActionResult.failed("usage: assert redstone <x> <y> <z> [<direction>] <op> <power>");
+                }
+                BlockPos pos;
+                try {
+                    pos = parseBlockPos(args, 1);
+                } catch (IllegalArgumentException e) {
+                    return ActionResult.failed(e.getMessage());
+                }
+                Direction dir = args.size() >= 7 ? ActionDispatcher.parseDirection(args.get(4)) : null;
+                if (args.size() >= 7 && dir == null) {
+                    return ActionResult.failed("unknown direction: " + args.get(4));
+                }
+                String op = dir != null ? args.get(5) : args.get(4);
+                double expected;
+                try {
+                    expected = Double.parseDouble(dir != null ? args.get(6) : args.get(5));
+                } catch (NumberFormatException e) {
+                    return ActionResult.failed("invalid redstone power value");
+                }
+                int power = dir != null ? level.getSignal(pos.relative(dir), dir) : level.getBestNeighborSignal(pos);
+                String what = dir != null
+                        ? "redstone " + pos.toShortString() + " dir=" + dir.getName()
+                        : "redstone best neighbor signal at " + pos.toShortString();
+                return compareNumeric(what, power, op, expected);
+            }
+            case "snapshot": {
+                if (args.size() < 2) {
+                    return ActionResult.failed("usage: assert snapshot <name> [same|diff <n>]");
+                }
+                String name = args.get(1);
+                SnapshotStore.CompareResult result = SnapshotStore.compare(this.manager.server(), level, name);
+                if (result == null) {
+                    return ActionResult.failed("snapshot not found: " + name
+                            + " (saved: " + SnapshotStore.names(this.manager.server()) + ")");
+                }
+                String mode = args.size() >= 3 ? args.get(2).toLowerCase(Locale.ROOT) : "same";
+                Map<String, Object> data = new LinkedHashMap<>();
+                data.put("volume", result.volume());
+                data.put("diffs", result.diffs());
+                if (!result.samples().isEmpty()) {
+                    data.put("samples", result.samples());
+                }
+                if (mode.equals("same")) {
+                    return result.same()
+                            ? ActionResult.success("snapshot " + name + " matches (" + result.volume() + " blocks)", data)
+                            : ActionResult.failed("snapshot " + name + " differs at " + result.diffs() + "/"
+                                    + result.volume() + " blocks: " + String.join("; ", result.samples()), data);
+                }
+                if (mode.equals("diff")) {
+                    if (args.size() < 4) {
+                        return ActionResult.failed("usage: assert snapshot <name> diff <n>");
+                    }
+                    int expected = Integer.parseInt(args.get(3));
+                    if (result.diffs() == expected) {
+                        return ActionResult.success("snapshot " + name + " has " + result.diffs()
+                                + " differing blocks (expected " + expected + ")", data);
+                    }
+                    return ActionResult.failed("snapshot " + name + " has " + result.diffs()
+                            + " differing blocks, expected " + expected
+                            + (result.samples().isEmpty() ? "" : ": " + String.join("; ", result.samples())), data);
+                }
+                return ActionResult.failed("usage: assert snapshot <name> [same|diff <n>]");
+            }
+            case "mspt": {
+                if (args.size() < 3) {
+                    return ActionResult.failed("usage: assert mspt <op> <value>");
+                }
+                double expected;
+                try {
+                    expected = Double.parseDouble(args.get(2));
+                } catch (NumberFormatException e) {
+                    return ActionResult.failed("invalid mspt value: " + args.get(2));
+                }
+                double mspt = averageMspt(this.manager.server());
+                return compareNumeric("server mspt", mspt, args.get(1), expected);
+            }
             default: {
                 var pluginAssert = com.lisheng.exfakeplayer.server.plugin.PluginManager.assertion(args.get(0));
                 if (pluginAssert != null) {
@@ -868,7 +1669,19 @@ public final class ScriptRunner {
     }
 
     private ActionResult evalPlayerAssert(FakePlayerController controller, List<String> args) {
+        if (!args.isEmpty() && isServerOnlyAssert(args.get(0))) {
+            return this.evalServerAssert(args);
+        }
         return evalPlayerAssertStatic(controller, args);
+    }
+
+    /** 这些断言只依赖世界/服务器状态：写成 {@code <bot> assert <name> ...} 或顶层 {@code assert <name> ...} 都可用。 */
+    private static boolean isServerOnlyAssert(String name) {
+        return switch (name.toLowerCase(Locale.ROOT)) {
+            case "item", "container", "containerempty", "containercontains", "blockstate", "blocktag",
+                 "redstone", "snapshot", "mspt", "entity", "event", "blocknbt", "var" -> true;
+            default -> false;
+        };
     }
 
     public static ActionResult evalPlayerAssertStatic(FakePlayerController controller, List<String> args) {
@@ -1080,9 +1893,204 @@ public final class ScriptRunner {
                 }
                 return ActionResult.failed("no capability matching '" + args.get(1) + "'");
             }
+            case "title", "subtitle", "actionbar": {
+                if (args.size() < 2) {
+                    return ActionResult.failed("usage: assert " + args.get(0).toLowerCase(Locale.ROOT) + " <text...>");
+                }
+                String needle = String.join(" ", args.subList(1, args.size()));
+                String actual = switch (args.get(0).toLowerCase(Locale.ROOT)) {
+                    case "title" -> controller.client().latestTitle();
+                    case "subtitle" -> controller.client().latestSubtitle();
+                    default -> controller.client().latestActionbar();
+                };
+                return containsAssert(args.get(0).toLowerCase(Locale.ROOT), actual, needle);
+            }
+            case "screen": {
+                if (args.size() < 2) {
+                    return ActionResult.failed("usage: assert screen <menuIdContains>");
+                }
+                String screen = controller.client().currentScreen();
+                if (screen == null) {
+                    return ActionResult.failed("no screen opened by client");
+                }
+                Map<String, Object> data = new LinkedHashMap<>();
+                data.put("actual", screen);
+                data.put("expected", args.get(1));
+                return screen.contains(args.get(1))
+                        ? ActionResult.success("screen is " + screen, data)
+                        : ActionResult.failed("screen is " + screen + " instead of " + args.get(1), data);
+            }
+            case "packet": {
+                if (args.size() < 2) {
+                    return ActionResult.failed("usage: assert packet <PacketSimpleName> [count <op> <n>]");
+                }
+                String name = args.get(1);
+                String op = ">=";
+                double expected = 1.0D;
+                if (args.size() >= 3) {
+                    if (args.size() < 5 || !args.get(2).equalsIgnoreCase("count")) {
+                        return ActionResult.failed("usage: assert packet <PacketSimpleName> [count <op> <n>]");
+                    }
+                    op = args.get(3);
+                    expected = Double.parseDouble(args.get(4));
+                }
+                int actual = controller.client().packetCount(name);
+                return compareNumeric("packet " + name + " count", actual, op, expected);
+            }
+            case "sound", "particle": {
+                if (args.size() < 2) {
+                    return ActionResult.failed("usage: assert " + args.get(0).toLowerCase(Locale.ROOT)
+                            + " <idContains> [count <op> <n>]");
+                }
+                String needle = args.get(1);
+                String op = ">=";
+                double expected = 1.0D;
+                if (args.size() >= 3) {
+                    if (args.size() < 5 || !args.get(2).equalsIgnoreCase("count")) {
+                        return ActionResult.failed("usage: assert " + args.get(0).toLowerCase(Locale.ROOT)
+                                + " <idContains> [count <op> <n>]");
+                    }
+                    op = args.get(3);
+                    expected = Double.parseDouble(args.get(4));
+                }
+                int actual = controller.client().countNotes(args.get(0).toLowerCase(Locale.ROOT), needle);
+                return compareNumeric(args.get(0).toLowerCase(Locale.ROOT) + " '" + needle + "' count",
+                        actual, op, expected);
+            }
+            case "bossbar": {
+                if (args.size() < 2) {
+                    return ActionResult.failed("usage: assert bossbar <nameContains>");
+                }
+                String needle = String.join(" ", args.subList(1, args.size()));
+                for (String name : controller.client().bossBars().values()) {
+                    if (name.contains(needle)) {
+                        return ActionResult.success("bossbar present: " + name);
+                    }
+                }
+                if (controller.client().countNotes("bossbar", needle) > 0) {
+                    return ActionResult.success("bossbar packet mentioning: " + needle);
+                }
+                return ActionResult.failed("no bossbar containing '" + needle + "'");
+            }
+            case "effect": {
+                if (args.size() < 2) {
+                    return ActionResult.failed("usage: assert effect <effectId> [amp <op> <n>] [duration <op> <n>]");
+                }
+                net.minecraft.core.Holder<MobEffect> effect;
+                try {
+                    effect = resolveEffect(args.get(1));
+                } catch (IllegalArgumentException e) {
+                    return ActionResult.failed(e.getMessage());
+                }
+                MobEffectInstance inst = player.getEffect(effect);
+                if (inst == null) {
+                    return ActionResult.failed("player has no effect " + args.get(1));
+                }
+                for (int i = 2; i < args.size(); i++) {
+                    String key = args.get(i).toLowerCase(Locale.ROOT);
+                    if ((key.equals("amp") || key.equals("amplifier") || key.equals("duration"))
+                            && i + 2 < args.size()) {
+                        double expected;
+                        try {
+                            expected = Double.parseDouble(args.get(i + 2));
+                        } catch (NumberFormatException e) {
+                            return ActionResult.failed("invalid effect " + key + " value: " + args.get(i + 2));
+                        }
+                        double actual = key.equals("duration") ? inst.getDuration() : inst.getAmplifier();
+                        ActionResult r = compareNumeric("effect " + args.get(1) + " " + key, actual, args.get(i + 1), expected);
+                        if (!r.isSuccess()) {
+                            return r;
+                        }
+                        i += 2;
+                    } else {
+                        return ActionResult.failed("usage: assert effect <effectId> [amp <op> <n>] [duration <op> <n>]");
+                    }
+                }
+                return ActionResult.success("player has effect " + args.get(1) + " (amp " + inst.getAmplifier()
+                        + ", " + inst.getDuration() + "t)");
+            }
+            case "attribute": {
+                if (args.size() < 4) {
+                    return ActionResult.failed("usage: assert attribute <attributeId> <op> <value>");
+                }
+                var attr = resolveAttribute(args.get(1));
+                if (attr == null) {
+                    return ActionResult.failed("unknown attribute: " + args.get(1));
+                }
+                var inst = player.getAttribute(attr);
+                if (inst == null) {
+                    return ActionResult.failed("player has no attribute " + args.get(1));
+                }
+                double expected;
+                try {
+                    expected = Double.parseDouble(args.get(3));
+                } catch (NumberFormatException e) {
+                    return ActionResult.failed("invalid attribute value: " + args.get(3));
+                }
+                return compareNumeric("attribute " + args.get(1), inst.getValue(), args.get(2), expected);
+            }
+            case "advancement": {
+                if (args.size() < 2) {
+                    return ActionResult.failed("usage: assert advancement <advancementId>");
+                }
+                ResourceLocation id = ResourceLocation.tryParse(args.get(1).contains(":") ? args.get(1) : "minecraft:" + args.get(1));
+                if (id == null) {
+                    return ActionResult.failed("invalid advancement id: " + args.get(1));
+                }
+                MinecraftServer srv = player.getServer();
+                if (srv == null) {
+                    return ActionResult.failed("server unavailable");
+                }
+                var adv = srv.getAdvancements().get(id);
+                if (adv == null) {
+                    return ActionResult.failed("unknown advancement: " + id);
+                }
+                var progress = player.getAdvancements().getOrStartProgress(adv);
+                if (progress.isDone()) {
+                    return ActionResult.success("advancement " + id + " done");
+                }
+                int completed = 0;
+                for (String ignored : progress.getCompletedCriteria()) {
+                    completed++;
+                }
+                int remaining = 0;
+                for (String ignored : progress.getRemainingCriteria()) {
+                    remaining++;
+                }
+                return ActionResult.failed("advancement " + id + " not done (" + completed + "/"
+                        + (completed + remaining) + " criteria)");
+            }
+            case "score": {
+                if (args.size() < 4) {
+                    return ActionResult.failed("usage: assert score <objective> <op> <value>");
+                }
+                var scoreboard = player.getScoreboard();
+                var objective = scoreboard.getObjective(args.get(1));
+                if (objective == null) {
+                    return ActionResult.failed("unknown scoreboard objective: " + args.get(1));
+                }
+                int score = scoreboard.getOrCreatePlayerScore(net.minecraft.world.scores.ScoreHolder.forNameOnly(player.getScoreboardName()), objective).get();
+                double expected;
+                try {
+                    expected = Double.parseDouble(args.get(3));
+                } catch (NumberFormatException e) {
+                    return ActionResult.failed("invalid score value: " + args.get(3));
+                }
+                return compareNumeric("score " + args.get(1), score, args.get(2), expected);
+            }
             default:
                 return ActionResult.failed("unknown assert: " + args.get(0));
         }
+    }
+
+    private static ActionResult containsAssert(String what, String actualText, String needle) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("actual", actualText);
+        data.put("expected", needle);
+        data.put("op", "contains");
+        return actualText.contains(needle)
+                ? ActionResult.success(what + " contains '" + needle + "' (actual: " + actualText + ")", data)
+                : ActionResult.failed(what + " '" + actualText + "' does not contain '" + needle + "'", data);
     }
 
     // ------------------------------------------------------------------
@@ -1090,6 +2098,9 @@ public final class ScriptRunner {
     // ------------------------------------------------------------------
 
     private ActionResult capture(List<String> args) {
+        if (args.size() < 2) {
+            return ActionResult.failed("usage: capture <var> <player|event|block|container|e:<selector>|mspt|tps|raycast> ...");
+        }
         String varName = args.get(0);
         String playerName = args.get(1);
         if (playerName.startsWith("e:")) {
@@ -1100,6 +2111,15 @@ public final class ScriptRunner {
         }
         if (playerName.equalsIgnoreCase("container")) {
             return this.captureContainer(varName, args);
+        }
+        if (playerName.equalsIgnoreCase("event")) {
+            return this.captureEvent(varName, args.subList(2, args.size()));
+        }
+        if (playerName.equalsIgnoreCase("mspt") || playerName.equalsIgnoreCase("tps")) {
+            return this.captureServerMetric(varName, playerName.toLowerCase(Locale.ROOT));
+        }
+        if (playerName.equalsIgnoreCase("raycast")) {
+            return this.captureRaycast(varName, args.subList(2, args.size()));
         }
         String field = args.get(2);
         FakePlayerController controller = FakePlayerManager.get(this.manager.server()).get(playerName);
@@ -1119,13 +2139,65 @@ public final class ScriptRunner {
             case "food" -> value = Integer.toString(player.getFoodData().getFoodLevel());
             case "xp" -> value = Integer.toString(player.experienceLevel);
             case "selectedslot" -> value = Integer.toString(player.getInventory().selected);
+            case "dimension" -> value = player.level().dimension().location().toString();
+            case "gamemode" -> value = player.gameMode.getGameModeForPlayer().getName();
             case "vehicle" -> {
                 var root = player.getRootVehicle();
                 value = root == player ? "none"
                         : BuiltInRegistries.ENTITY_TYPE.getKey(root.getType()).toString();
             }
+            case "title" -> value = controller.client().latestTitle();
+            case "subtitle" -> value = controller.client().latestSubtitle();
+            case "actionbar" -> value = controller.client().latestActionbar();
+            case "screen" -> value = controller.client().currentScreen() == null ? "" : controller.client().currentScreen();
+            case "lastsound" -> value = controller.client().lastNote("sound", null);
+            case "lastparticle" -> value = controller.client().lastNote("particle", null);
+            case "lastbossbar" -> value = controller.client().lastNote("bossbar", null);
+            case "bossbar" -> value = String.join(",", controller.client().bossBars().values());
             default -> {
-                if (lower.startsWith("cap:")) {
+                if (lower.equals("inv")) {
+                    value = inventorySnapshot(player);
+                } else if (lower.startsWith("effect:")) {
+                    net.minecraft.core.Holder<MobEffect> effect = resolveEffect(field.substring(7));
+                    MobEffectInstance inst = player.getEffect(effect);
+                    value = Integer.toString(inst == null ? 0 : inst.getDuration());
+                } else if (lower.startsWith("effectamp:")) {
+                    net.minecraft.core.Holder<MobEffect> effect = resolveEffect(field.substring(10));
+                    MobEffectInstance inst = player.getEffect(effect);
+                    value = Integer.toString(inst == null ? -1 : inst.getAmplifier());
+                } else if (lower.startsWith("attr:")) {
+                    var attr = resolveAttribute(field.substring(5));
+                    if (attr == null) {
+                        return ActionResult.failed("unknown attribute: " + field.substring(5));
+                    }
+                    var inst = player.getAttribute(attr);
+                    if (inst == null) {
+                        return ActionResult.failed("player has no attribute " + field.substring(5));
+                    }
+                    value = formatNumber(inst.getValue());
+                } else if (lower.startsWith("score:")) {
+                    var obj = player.getScoreboard().getObjective(field.substring(6));
+                    if (obj == null) {
+                        return ActionResult.failed("unknown scoreboard objective: " + field.substring(6));
+                    }
+                    value = Integer.toString(player.getScoreboard()
+                            .getOrCreatePlayerScore(net.minecraft.world.scores.ScoreHolder.forNameOnly(player.getScoreboardName()), obj).get());
+                } else if (lower.startsWith("adv:")) {
+                    ResourceLocation id = ResourceLocation.tryParse(
+                            field.substring(4).contains(":") ? field.substring(4) : "minecraft:" + field.substring(4));
+                    if (id == null) {
+                        return ActionResult.failed("invalid advancement id: " + field.substring(4));
+                    }
+                    MinecraftServer srv = player.getServer();
+                    if (srv == null) {
+                        return ActionResult.failed("server unavailable");
+                    }
+                    var adv = srv.getAdvancements().get(id);
+                    if (adv == null) {
+                        return ActionResult.failed("unknown advancement: " + id);
+                    }
+                    value = player.getAdvancements().getOrStartProgress(adv).isDone() ? "1" : "0";
+                } else if (lower.startsWith("cap:")) {
                     value = this.captureCapability(player, field.substring(4));
                 } else if (lower.startsWith("pd:")) {
                     value = this.capturePersistentData(player, field.substring(3));
@@ -1133,6 +2205,8 @@ public final class ScriptRunner {
                     value = Integer.toString(findInventorySlot(player, field.substring(5)));
                 } else if (lower.startsWith("count:")) {
                     value = Integer.toString(countInventoryItem(player, field.substring(6)));
+                } else if (lower.startsWith("pkt:")) {
+                    value = Integer.toString(controller.client().packetCount(field.substring(4)));
                 } else if (lower.startsWith("state:")) {
                     Object stateValue = controller.actions().snapshot().get(field.substring(6));
                     if (stateValue == null) {
@@ -1156,6 +2230,80 @@ public final class ScriptRunner {
         }
         this.variables.put(varName, value);
         this.logLine("capture " + varName + " = " + value + "  (" + playerName + "." + field + ")");
+        return ActionResult.success("captured " + varName + " = " + value);
+    }
+
+    /** capture &lt;var&gt; mspt | tps：读取服务器最近 100 tick 的平均 MSPT / 估算 TPS。 */
+    private ActionResult captureServerMetric(String varName, String metric) {
+        double mspt = averageMspt(this.manager.server());
+        String value;
+        if (metric.equals("mspt")) {
+            value = String.format(Locale.ROOT, "%.3f", mspt);
+        } else {
+            double tps = mspt <= 50.0D ? 20.0D : 1000.0D / mspt;
+            value = String.format(Locale.ROOT, "%.2f", tps);
+        }
+        this.variables.put(varName, value);
+        this.logLine("capture " + varName + " = " + value + "  (" + metric + ")");
+        return ActionResult.success("captured " + varName + " = " + value);
+    }
+
+    /**
+     * capture &lt;var&gt; raycast &lt;x1&gt; &lt;y1&gt; &lt;z1&gt; &lt;x2&gt; &lt;y2&gt; &lt;z2&gt;
+     * [collider|outline|visual] [none|source_only|any|water]
+     * 结果为 {@code blockId@x,y,z/face}，未命中为 {@code miss}。
+     */
+    private ActionResult captureRaycast(String varName, List<String> rest) {
+        if (rest.size() < 6) {
+            return ActionResult.failed("usage: capture <var> raycast <x1> <y1> <z1> <x2> <y2> <z2>"
+                    + " [collider|outline|visual] [none|source_only|any|water]");
+        }
+        Vec3 from;
+        Vec3 to;
+        try {
+            from = new Vec3(Double.parseDouble(rest.get(0)), Double.parseDouble(rest.get(1)), Double.parseDouble(rest.get(2)));
+            to = new Vec3(Double.parseDouble(rest.get(3)), Double.parseDouble(rest.get(4)), Double.parseDouble(rest.get(5)));
+        } catch (NumberFormatException e) {
+            return ActionResult.failed("invalid raycast coordinates: " + e.getMessage());
+        }
+        ClipContext.Block shape = ClipContext.Block.COLLIDER;
+        if (rest.size() > 6) {
+            switch (rest.get(6).toLowerCase(Locale.ROOT)) {
+                case "collider" -> shape = ClipContext.Block.COLLIDER;
+                case "outline" -> shape = ClipContext.Block.OUTLINE;
+                case "visual" -> shape = ClipContext.Block.VISUAL;
+                default -> {
+                    return ActionResult.failed("unknown raycast shape: " + rest.get(6) + " (use collider|outline|visual)");
+                }
+            }
+        }
+        ClipContext.Fluid fluid = ClipContext.Fluid.NONE;
+        if (rest.size() > 7) {
+            switch (rest.get(7).toLowerCase(Locale.ROOT)) {
+                case "none" -> fluid = ClipContext.Fluid.NONE;
+                case "source_only" -> fluid = ClipContext.Fluid.SOURCE_ONLY;
+                case "any" -> fluid = ClipContext.Fluid.ANY;
+                case "water" -> fluid = ClipContext.Fluid.WATER;
+                default -> {
+                    return ActionResult.failed("unknown raycast fluid: " + rest.get(7) + " (use none|source_only|any|water)");
+                }
+            }
+        }
+        ServerLevel level = this.observationLevel();
+        // 1.21.1 的 ClipContext(Entity) 构造器不接受 null，这里统一用空碰撞上下文
+        BlockHitResult hit = level.clip(new ClipContext(from, to, shape, fluid,
+                net.minecraft.world.phys.shapes.CollisionContext.empty()));
+        String value;
+        if (hit.getType() == HitResult.Type.BLOCK) {
+            BlockState state = level.getBlockState(hit.getBlockPos());
+            value = BuiltInRegistries.BLOCK.getKey(state.getBlock()) + "@"
+                    + hit.getBlockPos().getX() + "," + hit.getBlockPos().getY() + "," + hit.getBlockPos().getZ()
+                    + "/" + hit.getDirection().getName();
+        } else {
+            value = "miss";
+        }
+        this.variables.put(varName, value);
+        this.logLine("capture " + varName + " = " + value + "  (raycast)");
         return ActionResult.success("captured " + varName + " = " + value);
     }
 
@@ -1258,6 +2406,50 @@ public final class ScriptRunner {
     }
 
     /**
+     * capture &lt;var&gt; event &lt;type&gt; count | last [field]
+     * 读取事件日志：count = 自上次 clearevents 起的条数；last = 最近一条的 summary（或指定字段：tick/summary/&lt;data key&gt;）。
+     */
+    private ActionResult captureEvent(String varName, List<String> rest) {
+        if (rest.size() < 2) {
+            return ActionResult.failed("usage: capture <var> event <type> count | last [field]");
+        }
+        String type = rest.get(0);
+        String what = rest.get(1).toLowerCase(Locale.ROOT);
+        EventLog log = EventLog.get(this.manager.server());
+        String value;
+        if (what.equals("count")) {
+            value = Integer.toString(log.count(type));
+        } else if (what.equals("last")) {
+            EventLog.Entry entry = log.last(type, null);
+            if (entry == null) {
+                return ActionResult.failed("no '" + type + "' events recorded since last clearevents");
+            }
+            if (rest.size() >= 3) {
+                String field = rest.get(2);
+                if (field.equalsIgnoreCase("tick")) {
+                    value = Long.toString(entry.tick());
+                } else if (field.equalsIgnoreCase("summary")) {
+                    value = entry.summary();
+                } else {
+                    Object raw = entry.data().get(field);
+                    if (raw == null) {
+                        return ActionResult.failed("event '" + type + "' has no field '" + field
+                                + "' (available: " + entry.data().keySet() + ")");
+                    }
+                    value = String.valueOf(raw);
+                }
+            } else {
+                value = entry.summary();
+            }
+        } else {
+            return ActionResult.failed("usage: capture <var> event <type> count | last [field]");
+        }
+        this.variables.put(varName, value);
+        this.logLine("capture " + varName + " = " + value + "  (event " + type + " " + what + ")");
+        return ActionResult.success("captured " + varName + " = " + value);
+    }
+
+    /**
      * capture &lt;var&gt; e:&lt;selector&gt; health|alive|type|name|x|y|z
      * | effect:&lt;effectId&gt;（持续时间 tick）
      * | effectamp:&lt;effectId&gt;（等级；无效果时 -1）
@@ -1265,7 +2457,7 @@ public final class ScriptRunner {
     private ActionResult captureEntity(String varName, String selectorText, List<String> rest) {
         if (rest.isEmpty()) {
             return ActionResult.failed("usage: capture <var> e:<selector> "
-                    + "health|alive|type|name|x|y|z|effect:<effectId>|effectamp:<effectId>");
+                    + "health|alive|type|name|x|y|z|nbt <nbtPath>|effect:<effectId>|effectamp:<effectId>");
         }
         Entity entity;
         try {
@@ -1289,6 +2481,17 @@ public final class ScriptRunner {
                     return ActionResult.failed("entity " + selectorText + " is not a LivingEntity");
                 }
                 value = formatNumber(living.getHealth());
+            }
+            case "nbt" -> {
+                if (rest.size() < 2) {
+                    return ActionResult.failed("usage: capture <var> e:<selector> nbt <nbtPath>");
+                }
+                CompoundTag entityTag = entity.saveWithoutId(new CompoundTag());
+                try {
+                    value = nbtToText(navigateNbt(entityTag, rest.get(1)));
+                } catch (IllegalArgumentException e) {
+                    return ActionResult.failed("entity nbt " + selectorText + " " + rest.get(1) + ": " + e.getMessage());
+                }
             }
             default -> {
                 boolean amplifier = lower.startsWith("effectamp:");
@@ -1700,6 +2903,18 @@ public final class ScriptRunner {
     private void finish(State finalState, String reason) {
         if (this.state != State.RUNNING) {
             return;
+        }
+        // 恢复 wait N fast 开启的 sprint
+        if (this.fastWaitActive) {
+            this.fastWaitActive = false;
+            TickControl.setSprinting(this.fastWaitPrevSprint);
+        }
+        // 主脚本结束时停止仍然存活的 fork 分支，避免孤儿后台脚本
+        for (String forkId : this.forkedRuns.values()) {
+            ScriptRunner branch = this.manager.find(forkId);
+            if (branch != null && branch.state() == State.RUNNING) {
+                this.manager.stop(forkId);
+            }
         }
         this.state = finalState;
         this.finishReason = reason;

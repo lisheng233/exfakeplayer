@@ -6,22 +6,28 @@ import com.lisheng.exfakeplayer.server.FakePlayerController;
 import net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket;
 import net.minecraft.server.level.ServerPlayer;
 
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Map;
 
 /**
- * 人类按键模拟器。
+ * 人类按键模拟器（含 ActionPack 式持续动作）。
  *
- * 移动类按键（WASD/跳跃/潜行/疾跑）在服务端 tick 前写入玩家输入状态，
- * 由服务端物理（Player#travel / aiStep）驱动真实移动；
- * 动作类按键（攻击/使用/丢弃/交换副手）通过真实 Serverbound 数据包注入。
+ * <ul>
+ *   <li>移动类按键（WASD/跳跃/潜行/疾跑）在服务端 tick 前写入玩家输入状态，由服务端物理驱动真实移动；</li>
+ *   <li>动作类按键（攻击/使用/丢弃/交换副手）通过真实 Serverbound 数据包注入；</li>
+ *   <li>{@code once}：单次动作；{@code continuous}/{@code interval <ticks>}：持续/周期动作，直到 {@code stop}。</li>
+ * </ul>
  */
 public final class KeySimulator {
 
     private final FakePlayerController controller;
     private final EnumSet<FakeKey> held = EnumSet.noneOf(FakeKey.class);
     private final Map<FakeKey, ActionScheduler.Task> holdTasks = new EnumMap<>(FakeKey.class);
+    private final Map<FakeKey, ActionScheduler.Task> intervalTasks = new EnumMap<>(FakeKey.class);
+    private final List<ActionScheduler.Task> ownedTasks = new ArrayList<>();
     private ActionScheduler.Task attackRepeatTask;
 
     public KeySimulator(FakePlayerController controller) {
@@ -42,6 +48,96 @@ public final class KeySimulator {
         return this.pressDown(key, 1);
     }
 
+    /**
+     * 单次动作（Carpet ActionPack 风格）：use = 准星右键一次（实体/方块/空气），attack = 准星攻击一次，
+     * 其余按键等价于 tap。
+     */
+    public ActionResult once(FakeKey key) {
+        if (!this.controller.isAliveAndOnline()) {
+            return ActionResult.failed("player is not online");
+        }
+        return switch (key) {
+            case USE -> this.controller.actions().useRaycast();
+            case ATTACK -> this.controller.actions().attackRaycast();
+            default -> this.tap(key);
+        };
+    }
+
+    /** 持续动作：等同于 down，一直保持（攻击每 5 tick 一次、使用保持长按）直到 {@code stop}。 */
+    public ActionResult continuous(FakeKey key) {
+        if (!this.controller.isAliveAndOnline()) {
+            return ActionResult.failed("player is not online");
+        }
+        if (key == FakeKey.USE || key == FakeKey.ATTACK || key.isMovement()) {
+            ActionResult result = this.down(key);
+            if (!result.isOk()) {
+                return result;
+            }
+            return ActionResult.success("continuous " + key.id() + " started (use 'stop' to end)");
+        }
+        return ActionResult.failed("key " + key.id() + " has no continuous mode (use once or interval <ticks>)");
+    }
+
+    /** 周期动作：每 {@code intervalTicks} tick 执行一次（首次立即执行），直到 {@code stop}。 */
+    public ActionResult interval(FakeKey key, int intervalTicks) {
+        if (!this.controller.isAliveAndOnline()) {
+            return ActionResult.failed("player is not online");
+        }
+        if (intervalTicks <= 0) {
+            return ActionResult.failed("interval must be > 0");
+        }
+        ActionScheduler.Task old = this.intervalTasks.remove(key);
+        if (old != null) {
+            old.cancel();
+        }
+        ActionScheduler.Task[] holder = new ActionScheduler.Task[1];
+        holder[0] = this.controller.scheduler().repeat(0, intervalTicks, Integer.MAX_VALUE,
+                i -> this.performIntervalTick(key),
+                () -> this.intervalTasks.remove(key, holder[0]));
+        this.intervalTasks.put(key, holder[0]);
+        return ActionResult.success("interval " + key.id() + " every " + intervalTicks + "t started (use 'stop' to end)");
+    }
+
+    /**
+     * 停止该假玩家的全部持续动作：松开按住的键、取消 hold/press/interval/连击任务、中止进行中的挖掘与物品使用。
+     */
+    public ActionResult stopAll() {
+        List<String> stopped = new ArrayList<>();
+        for (FakeKey key : EnumSet.copyOf(this.held)) {
+            this.release(key);
+            stopped.add(key.id());
+        }
+        for (ActionScheduler.Task task : new ArrayList<>(this.holdTasks.values())) {
+            task.cancel();
+        }
+        this.holdTasks.clear();
+        for (Map.Entry<FakeKey, ActionScheduler.Task> entry : new ArrayList<>(this.intervalTasks.entrySet())) {
+            entry.getValue().cancel();
+            stopped.add("interval:" + entry.getKey().id());
+        }
+        this.intervalTasks.clear();
+        for (ActionScheduler.Task task : new ArrayList<>(this.ownedTasks)) {
+            task.cancel();
+        }
+        if (!this.ownedTasks.isEmpty()) {
+            stopped.add("press");
+        }
+        this.ownedTasks.clear();
+        if (this.attackRepeatTask != null) {
+            this.attackRepeatTask.cancel();
+            this.attackRepeatTask = null;
+        }
+        if (this.controller.actions().activeMinePos() != null) {
+            this.controller.actions().abortActiveMine("stop");
+            stopped.add("mine");
+        }
+        if (this.controller.actions().isUsing()) {
+            this.controller.actions().endUse();
+            stopped.add("using");
+        }
+        return ActionResult.success(stopped.isEmpty() ? "nothing to stop" : "stopped: " + String.join(", ", stopped));
+    }
+
     public ActionResult press(FakeKey key, int times, int intervalTicks) {
         if (times <= 0) {
             return ActionResult.failed("times must be > 0");
@@ -49,7 +145,11 @@ public final class KeySimulator {
         if (times == 1) {
             return this.tap(key);
         }
-        this.controller.scheduler().repeat(0, intervalTicks, times, i -> this.pressDown(key, 1), null);
+        ActionScheduler.Task[] holder = new ActionScheduler.Task[1];
+        holder[0] = this.controller.scheduler().repeat(0, intervalTicks, times,
+                i -> this.pressDown(key, 1),
+                () -> this.ownedTasks.remove(holder[0]));
+        this.ownedTasks.add(holder[0]);
         return ActionResult.started("pressing " + key.id() + " x" + times + " every " + intervalTicks + "t");
     }
 
@@ -117,6 +217,14 @@ public final class KeySimulator {
             this.attackRepeatTask.cancel();
             this.attackRepeatTask = null;
         }
+        for (ActionScheduler.Task task : this.intervalTasks.values()) {
+            task.cancel();
+        }
+        this.intervalTasks.clear();
+        for (ActionScheduler.Task task : this.ownedTasks) {
+            task.cancel();
+        }
+        this.ownedTasks.clear();
         return ActionResult.success("all keys released");
     }
 
@@ -127,6 +235,23 @@ public final class KeySimulator {
     // ------------------------------------------------------------------
     // 内部
     // ------------------------------------------------------------------
+
+    private void performIntervalTick(FakeKey key) {
+        if (!this.controller.isAliveAndOnline()) {
+            return;
+        }
+        switch (key) {
+            case USE -> this.controller.actions().useRaycast();
+            case ATTACK -> this.controller.actions().attackRaycast();
+            case JUMP, FORWARD, BACK, LEFT, RIGHT, SNEAK, SPRINT -> this.pressDown(key, 1);
+            case DROP -> this.controller.actions().drop(false);
+            case DROP_ALL -> this.controller.actions().drop(true);
+            case SWAP_OFFHAND -> this.controller.actions().swapOffhand();
+            case SWING -> this.controller.actions().swing();
+            default -> {
+            }
+        }
+    }
 
     private ActionResult pressDown(FakeKey key, int releaseAfterTicks) {
         if (key.isMovement()) {
@@ -143,6 +268,10 @@ public final class KeySimulator {
 
     private ActionResult release(FakeKey key) {
         this.held.remove(key);
+        ActionScheduler.Task interval = this.intervalTasks.remove(key);
+        if (interval != null) {
+            interval.cancel();
+        }
         switch (key) {
             case SNEAK:
                 this.sendCommand(ServerboundPlayerCommandPacket.Action.RELEASE_SHIFT_KEY);

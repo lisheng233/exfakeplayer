@@ -24,19 +24,27 @@
 | 死亡重生点击 | `kill` 死亡 → `respawn` 走 `PERFORM_RESPAWN` 点击路径 |
 | 真实渲染层/动作导出 | 假人走服务端实体同步，真人客户端可见；客户端 `/efpclient render views` 导出五视图 PNG、`render obj` 导出 OBJ+MTL+皮肤；**服务端脚本/命令可通过自定义网络通道请求已连接客户端执行导出并回传结果**（`/efp render`、脚本动作 `render`） |
 | dump 完整状态（含内存） | `/efp dump <name> full/nbt/cap/mem/state/history`，JSON（+SNBT），attachment 反射枚举，JVM 内存与对象字段树 |
-| 脚本 | 行式 DSL（`run/exfakeplayer/scripts/*.exfp`），`/efp script run`，支持循环/等待/断言/服务器命令 |
+| 脚本 | 行式 DSL（`run/exfakeplayer/scripts/*.exfp`），`/efp script run`，支持变量/循环/条件/并发分支/断言/事件/服务器命令 |
+| tick 时间控制 | 混入 `MinecraftServer`：`freeze/unfreeze/step <n>/rate <tps>/sprint/unsprint/stop/status`——冻结世界（脚本仍推进）、逐 tick 步进、修改 TPS、无等待快进；脚本 `wait <n> fast` |
+| ActionPack 持续动作 | `key <key> once|continuous|interval <ticks>`（如 `key attack continuous`、`key use interval 5`）；`stop` 一键停止全部持续动作/按键/挖掘/使用；`drop mainhand|offhand|slot:<0-40> [all]`；`jump` / `wakeup` |
+| 服务端事件日志 | NeoForge 事件监听写入环形日志：join/leave/respawn/dimension/hurt/death/block_break/block_place/use_block/use_item/interact_entity/attack_entity/pickup/container_open/close/chat/advancement/trade/sleep；脚本 `clearevents` / `waituntil event` / `assert event ... [count] [contains]` / `capture ... event <type> count|last [field]`；命令 `/efp events` |
+| 模拟客户端包级断言 | 语义化记录 title/subtitle/actionbar/sound/particle/bossbar/screen/game_event，并按包类型计数；脚本 `bot assert title|subtitle|actionbar|screen|sound|particle|bossbar|packet ...`、`capture ... title|lastsound|pkt:<Packet>`、`bot packets clear|status` |
+| 脚本控制流与并发 | `if/elif/else`、`while`、`break/continue`（`loop` 运行时执行）、`include`、`fork <label> { }` / `join <label> [timeout N]`；`spawn` 支持 `at / facing / in <gamemode|dimension>` |
+| 断言/观测库（GameTest 风格） | `assert blockstate`、`blocktag`、`redstone [dir]`、`item <id|*> count|exists|notexists [near ...]`、`containerempty` / `containercontains`、`entity <sel> count|health|holding|inventory|nbt|touching`、`snapshot <name> [same|diff <n>]`、`mspt`；玩家 `assert effect/attribute/score/advancement`；`capture inv/effect:/effectamp:/attr:/score:/adv:/raycast/mspt/tps`、`e:<sel> nbt <path>`；`assert var <name> contains <text...>` |
+| 场景夹具与确定性触发 | `fixture save/paste [at]`（方块状态 + 方块实体 NBT 模板）、`fixture box`、`fixture clearitems`、`fixture playerstate save|restore`；`trigger randomtick|tiletick|blockevent|update|removeentity`；`snapshot save/clear/list`；命令 `/efp trigger`、`/efp snapshot` |
+| 服务端寻路导航 | `goto`（A*：平走 / 跳上 1 格 / 下落 ≤3 格）、`follow`、`collect`、`lookat entity [eyes|feet|closest]`、`raycast`；逐 tick 写入 `zza/yaw/jumping` 走真实服务端物理，`stop` 可取消导航 |
 
 ---
 
 ## 构建与运行
 
-要求：JDK 21、ModDevGradle 2.0.144、NeoForge 21.1.249（Minecraft 1.21.1）。
+要求：JDK 21、ModDevGradle 2.0.144、NeoForge 21.1.249（Minecraft 1.21.1）。tick 时间控制使用 NeoForge 内置 Mixin（资源根目录 `exfakeplayer.mixins.json`，并在 `neoforge.mods.toml` 的 `[[mixins]]` 注册）。
 
 ```bash
 cd 1.21.1exfakeplayer
 
 # 构建 mod jar
-./gradlew build                     # 产物: build/libs/exfakeplayer-1.21.1-0.2.0.jar
+./gradlew build                     # 产物: build/libs/exfakeplayer-1.21.1-0.3.0.jar
 
 # 启动开发服务器 / 客户端
 ./gradlew runServer
@@ -58,7 +66,33 @@ cd 1.21.1exfakeplayer
 /efp selftest
 ```
 
-自测会：生成假玩家 → 放置平台与方块 → 完整挖掘并断言空气 → 按键移动 → 2x2 背包合成工作台并断言 → 脚本变量/表达式/循环变量/条件等待自校验 → 创造物品（含 SNBT）与套装甲 → 上船/划船/下船 → dump（full/cap/mem）→ 击杀 → 断言死亡 → 点击重生 → 断言存活。结果输出到 `run/exfakeplayer/scripts/results/selftest_1.log`，正常情况下 `STATE: COMPLETED successes=39 failures=0`。
+自测会：生成假玩家 → 放置平台与方块 → 完整挖掘并断言空气 → 按键移动 → 2x2 背包合成工作台并断言 → 脚本变量/表达式/循环变量/条件等待自校验 → 创造物品（含 SNBT）与套装甲 → 上船/划船/下船 → dump（full/cap/mem）→ 击杀 → 断言死亡 → 点击重生 → 断言存活。结果输出到 `run/exfakeplayer/scripts/results/selftest_1.log`，正常情况下 `STATE: COMPLETED successes=40 failures=0`。
+
+### 特性回归（P0：tick 控制 / ActionPack / 控制流 / 事件与包断言；P1：断言观测库 / 夹具触发 / 导航）
+
+服务端起好后：
+
+```bash
+_test/run_feature_pack.sh
+# 复制 examples/features/*.exfp 并依次执行：
+#   P0: tick_control / action_pack / control_flow / events_packets
+#   P1: p1_asserts / p1_fixtures / p1_navigation
+# 环境变量：RCON_PORT（默认 25575）、EFP_SERVER_DIR（默认 run）
+```
+
+实测（`1.21.1-0.3.0`，2026-12-21，NeoForge 21.1.249 dev 服务端 + RCON 25578）：
+
+| 脚本 | 结果 | 覆盖内容 |
+| --- | --- | --- |
+| `tick_control.exfp` | **PASS 28/28** | `tick freeze`（假人 10 tick 位移为 0）→ `tick step 5`（位移 0.32 格）→ `tick rate 10/20` → `tick sprint` 200 tick → `wait 100 fast` 自动恢复 sprint → `tick stop` |
+| `action_pack.exfp` | **PASS 52/52** | `drop all / offhand / slot:9 all`；`key attack continuous`（`attack_entity`/`hurt` 事件断言）→ `stop`；`key use once` + `key use interval 4`（`use_block`）；`stop` 后不再触发；`mine` → `block_break`；`chat` 回显 |
+| `control_flow.exfp` | **PASS 21/21** | 运行时 `loop` + `break/continue`、`while`、`if/elif/else`、`not` 取反、`include flow_helper.exfp`、`fork mover { ... }` + `join`、嵌套 `fork/join` |
+| `events_packets.exfp` | **PASS 62/62** | `/title`/`/playsound`/`/bossbar`/开箱/改模式 → 语义包断言与 `capture`；`pickup`/`chat`/`join`/`leave`/`block_place` 事件；`spawn at ... facing ... in the_nether in creative` |
+| `p1_asserts.exfp` | **PASS 102/102** | `assert blockstate/blocktag/redstone/item/containerempty/containercontains/container/entity`（`count/health/holding/inventory/nbt/touching`）、玩家 `assert effect/attribute/score/advancement`、`capture inv/effect:/effectamp:/attr:/score:/adv:/mspt/tps`、`assert mspt` |
+| `p1_fixtures.exfp` | **PASS 123/123** | `fixture save/paste [at]`（箱子内容 + 楼梯状态）、`fixture box`、`fixture clearitems`、`fixture playerstate save|restore`（位置/背包/效果/游戏模式）、`snapshot save/same/diff/clear`、`trigger randomtick/tiletick/blockevent/update/removeentity` |
+| `p1_navigation.exfp` | **PASS 76/76** | `goto` 平地（28t）/ 跳上 1 格（7t）/ 下落（9t）、`follow` 绵羊、`collect` 钻石并自动拾取、`lookat entity ... eyes`、`capture raycast` + `raycast` 动作 |
+
+回归（同一轮 1.21.1 dev 服务端）：内置 `efp selftest` 40/0；`demo.exfp`(25)、`gui_advanced.exfp`(22)、`pass_demo.exfp`(2)、`net_fault.exfp`(23)、`smoke121.exfp`(15)、`wudao_smoke.exfp`(20)、`wudao_boss.exfp`(10)；`examples/yvanchuxiuzhen121/` 的 `fabao_upgrade`(84)、`fabao_skills`(121)、`fabao_skill_p02`(55)、`fabao_liandan`(33)、`lianqi_assert`(30)、`fixture_smoke`(24) 全部 PASS（`plugin_demo.exfp` 需额外安装 plugin-demo 插件 jar，不在 `run_regression.sh` 默认列表）。
 
 ---
 
@@ -67,7 +101,8 @@ cd 1.21.1exfakeplayer
 所有命令需要 OP（权限等级 2）。伪玩家名参数均支持 Tab 补全。
 
 ```
-/efp spawn <name> [x y z]            在指定位置（默认命令执行者位置）生成假玩家
+/efp spawn <name> [x y z | at x y z] [facing yaw [pitch]] [in <gamemode|dimension>]
+                                     生成假玩家（兼容旧的 spawn <name> <pos> 写法；~ 相对坐标可用）
 /efp remove <name>                   移除假玩家（保存数据并退出）
 /efp list                            列出全部假玩家
 /efp info <name>                     玩家状态快照
@@ -76,10 +111,22 @@ cd 1.21.1exfakeplayer
 /efp menu <name>                     当前打开菜单与槽位快照
 /efp recipecheck <name>              合成菜单诊断（网格内容/配方匹配/结果槽）
 
+/efp tick [freeze|unfreeze|step <n>|rate <tps>|sprint|unsprint|stop|status]
+                                     时间控制：冻结世界（脚本仍推进）/ 步进 / 修改 TPS(1-10000) / 无等待快进 / 全部复位
+/efp events [list [<type>] | clear | <type>]   查看/清空服务端事件日志与计数
+/efp trigger randomtick <x y z> [times] | tiletick <x y z> <blockId|auto> [delay]
+            | blockevent <x y z> <blockId|auto> <eventId> <eventParam>
+            | update <x y z> [block|state|light] | removeentity <selector>
+                                     确定性世界触发：立即随机刻 / 调度方块计划刻 / 触发方块事件 / 发射更新 / 移除非玩家实体
+/efp snapshot save <name> <from> <to> | list | clear <name>
+                                     区域方块状态 + 方块实体 NBT 快照（内存，重启清空；单次上限 262144 格）
+
 /efp key <name> <tap|press|hold|down|up> <key> [times] [interval]
     key: forward/back/left/right/jump/sneak/sprint/attack/use/drop/drop_all/swap_offhand/swing
+/efp key <name> <key> <once|continuous|interval <ticks>>   ActionPack 风格：单次 / 持续（如 attack continuous）/ 周期（如 use interval 5）
+/efp stop <name>                     停止全部持续动作、按键、interval 任务、挖掘与物品使用
 /efp look <name> <yaw> <pitch>
-/efp lookat <name> <x y z>
+/efp lookat <name> <x y z> | lookat <name> entity <selector> [eyes|feet|closest]
 /efp move <name> <x y z>
 /efp mine <name> [x y z]             完整破坏流程（不指定坐标则用准星目标）
 /efp use <name> [holdTicks]          空手/准星使用物品；holdTicks 表示长按
@@ -88,7 +135,7 @@ cd 1.21.1exfakeplayer
 /efp interact <name> [entity]        右键实体
 /efp interactat <name> [entity] [rx ry rz]   带精确命中点的右键（马/羊驼装备、盔甲架、船）
 /efp slot <name> <0-8>
-/efp drop <name> [all]
+/efp drop <name> [mainhand|offhand|slot:<0-40>] [all]   丢弃主手/副手/指定背包槽（0-8 快捷栏、9-35 背包、36-39 盔甲、40 副手）
 /efp swap <name> | swing <name>
 /efp chat <name> <message...>        以玩家身份广播聊天
 /efp cmd <name> <command...>         以玩家身份执行命令（反馈会回传）
@@ -299,7 +346,7 @@ demo_bot dump full
 
 # 变量与表达式
 set acc 0
-loop 3 as i {                      # 循环变量 i = 0,1,2
+loop 3 as i {                      # 循环变量 i = 0,1,2（运行时执行，支持 break/continue）
     calc acc ${acc} + 2            # 四则运算：+ - * / % 与括号
     demo_bot chat iter ${i}
 }
@@ -307,6 +354,83 @@ assert var acc 6                   # 变量断言（数值容错比较）
 capture px demo_bot x              # 读取玩家字段到变量
 capture pz demo_bot z
 demo_bot assert pos ${px} 200 ${pz} 0.5
+
+# 流程控制 / 并发
+if var acc > 4 {
+    demo_bot say big
+} elif var acc = 6 {
+    demo_bot say six
+} else {
+    demo_bot say small
+}
+set i 0
+while var i < 3 {
+    calc i ${i} + 1
+}
+include helper.exfp                # 解析期展开同目录脚本
+fork worker {                      # 并发分支：独立运行实例，从下一 tick 起推进
+    wait 10
+    demo_bot key down forward
+}
+join worker timeout 100            # 等待分支结束；分支失败则主脚本失败
+
+# 时间控制
+tick freeze                        # 世界暂停（脚本仍按服务器 tick 推进）
+tick step 5                        # 逐 tick 放行 5 tick
+tick unfreeze
+wait 100 fast                      # 以 sprint 尽快跑完 100 tick，结束后恢复原 sprint 状态
+tick stop                          # 复位（恢复 20 TPS / 取消冻结与快进）
+
+# 事件与包级断言
+clearevents
+waituntil event pickup count >= 1 timeout 60
+assert event hurt count >= 1 contains demo_bot
+demo_bot assert title Victory!
+demo_bot assert sound ui.button.click
+demo_bot assert packet ClientboundGameEventPacket count >= 1
+capture evn event attack_entity count
+capture ttl demo_bot title
+
+# P1：GameTest 风格断言 / capture / 夹具 / 触发 / 快照 / 导航
+assert blockstate 4 200 4 facing=east half=bottom
+assert blocktag 5 200 5 minecraft:mineable/pickaxe
+assert redstone 2 200 4 west = 15
+assert item minecraft:diamond count = 3 near 4.5 200 4.5 3
+assert containerempty 4 200 2
+assert containercontains 4 200 2 minecraft:apple count = 5
+assert entity @e[tag=boss,limit=1] holding minecraft:iron_sword
+assert entity @e[tag=boss,limit=1] nbt Health >= 8
+assert entity @e[tag=boss,limit=1] touching 5 200 2
+demo_bot assert effect minecraft:speed amp = 1 duration >= 100
+demo_bot assert attribute minecraft:generic.movement_speed > 0.05
+demo_bot assert score efp_test = 42
+demo_bot assert advancement minecraft:story/root
+assert mspt < 500
+capture inv0 demo_bot inv                  # {"selected":0,"slots":{"0":"minecraft:apple x5"}}
+assert var inv0 contains minecraft:apple x5
+capture rc raycast 4.5 201.5 2.5 4.5 198.5 2.5
+assert var rc minecraft:stone@4,199,2/up
+capture ms mspt
+capture tp tps
+demo_bot fixture save tpl1 4 200 4 5 200 5  # 区域模板（方块+方块实体 NBT）
+demo_bot fixture paste tpl1 at 0 203 0
+demo_bot fixture box 3 203 3 5 205 5          # barrier 空心壳（可加 blockId）
+demo_bot fixture clearitems 32
+demo_bot fixture playerstate save ps0
+demo_bot fixture playerstate restore ps0
+snapshot save snap1 0 203 0 1 203 1
+demo_bot assert snapshot snap1 diff 1
+snapshot clear snap1
+demo_bot trigger randomtick 6 201 6 5        # 立即执行 5 次方块随机刻
+demo_bot trigger tiletick 5 200 1 auto 0     # 调度方块计划刻（延迟 tick）
+demo_bot trigger blockevent 4 200 2 auto 1 1 # 触发方块事件（箱子开合等）
+demo_bot trigger update 4 200 2 light
+demo_bot trigger removeentity @e[tag=trash]
+demo_bot goto 5.5 200 5.5 tol 0.6 timeout 160
+demo_bot follow @e[tag=pet,limit=1] 1.2 timeout 120
+demo_bot collect minecraft:diamond 8 timeout 120
+demo_bot lookat entity @e[tag=pet,limit=1] eyes
+demo_bot raycast 4.5 201.5 2.5 4.5 198.5 2.5
 
 # 条件等待：每 tick 轮询，复用断言条件，默认 600 tick 超时
 demo_bot waituntil pos 10 64 10 1.0 timeout 200
@@ -316,21 +440,42 @@ log tick=${tick} rand=${rand:1:100}
 ```
 
 语句一览：
-- 全局：`spawn <name> [at x y z]`、`despawn <name>`、`wait <ticks>`、`say <text>`、`log <text>`、`stop`、`server <command...>`、`require mod <modId>`、`assert block <x y z> <blockId>`、`assert var <name> <expected>`
+- 全局：`spawn <name> [at x y z] [facing yaw [pitch]] [in <gamemode|dimension>]`、`despawn <name>`、`wait <ticks> [fast]`、`say <text>`、`log <text>`、`stop`、`server <command...>`、`require mod <modId>`、`tick <freeze|unfreeze|step <n>|rate <tps>|sprint|unsprint|stop|status>`、`clearevents`（或 `events clear`）、`trigger <randomtick|tiletick|blockevent|update|removeentity> ...`、`snapshot save <name> <x1 y1 z1> <x2 y2 z2> | snapshot clear <name> | snapshot list`、`assert block <x y z> <blockId>`、`assert var <name> <expected>`
   - `require mod <modId>`：模组未加载时脚本以 `SKIPPED` 结束（CI 视为跳过，不算失败）
+  - `wait <ticks> fast`：开启 sprint 直到 N tick 跑完，随后恢复之前的 sprint 状态（脚本结束/停止时也会恢复）
+  - `trigger` 与 `snapshot` 是全局语句；也可作为玩家动作 `bot trigger ...` 调用（作用于该假人所在维度）
+- 流程控制与并发（解析期编译为跳转；`}` 与 `elif`/`else` 可写在同一行）
+  - `if <条件> { ... } elif <条件> { ... } else { ... }`、`while <条件> { ... }`、`loop <count> [as <var>] { ... }`（运行时计数循环）
+  - `break` / `continue`（仅限循环体内）；循环回跳超过 200000 次判为死循环并失败
+  - `include <file>`：解析期把同目录脚本展开进来（最多 8 层嵌套、循环 include 报错）
+  - `fork <label> { ... }` 启动并发分支（独立 runId/结果文件/pc 状态，继承父脚本变量的副本，**分支内修改的变量不回传**；共享世界与假玩家）；`join <label> [timeout <ticks>]` 等待分支结束（默认 600 tick）：分支 `COMPLETED` 且无失败才通过，否则主脚本失败；主脚本结束时未 join 的分支会被停止
+  - 条件语法与 `waituntil` 相同（`var`/`block`/`blocknbt`/`entity`/`container`/`event` 或 `<player> <assert条件>`），支持前缀 `not` 取反
 - 变量：`set <name> <value...>`、`calc <name> <expr...>`（+ - * / %、括号、一元正负）、`capture <var> <player> <field>`
-  - capture 字段：`x/y/z/yaw/pitch/health/food/xp/selectedslot/vehicle`、`slot:<itemId>`、`count:<itemId>`、`state:<snapshotKey>`、`pd:<persistentDataKey>`、`cap:<attachmentNameContains>.<field>`（匹配 registry key / 数据类 / 接口名；优先 getter，再反射字段）
+  - capture 字段：`x/y/z/yaw/pitch/health/food/xp/selectedslot/vehicle/dimension/gamemode`、`slot:<itemId>`、`count:<itemId>`、`state:<snapshotKey>`、`pd:<persistentDataKey>`、`cap:<attachmentNameContains>.<field>`（匹配 registry key / 数据类 / 接口名；优先 getter，再反射字段）
+    - P1 新增：`inv`（确定性紧凑 JSON，如 `{"selected":0,"slots":{"0":"minecraft:apple x5"}}`）、`effect:<effectId>`（剩余 tick）、`effectamp:<effectId>`（等级，无则 -1）、`attr:<attributeId>`（属性当前值）、`score:<objective>`、`adv:<advancementId>`（`1`/`0`）
+    - 服务器级 capture：`capture <var> mspt`（最近 100 tick 平均 MSPT）、`capture <var> tps`（由 MSPT 估算）、`capture <var> raycast <x1 y1 z1> <x2 y2 z2> [collider|outline|visual] [none|source_only|any|water]`（`blockId@x,y,z/face` 或 `miss`）
+    - 客户端包语义：`title`、`subtitle`、`actionbar`、`screen`（注册表 id，如 `minecraft:generic_9x3`）、`lastsound`、`lastparticle`、`lastbossbar`、`bossbar`（当前 BOSS 条名字，逗号分隔）、`pkt:<PacketSimpleName>`（自 spawn 或 `packets clear` 起的收包计数）
+  - capture 事件：`capture <var> event <type> count`（自上次 `clearevents` 起条数）、`capture <var> event <type> last [summary|tick|<data字段>]`
   - 替换：`${name}`（未定义会报错并中止）、`${tick}`（当前服务器 tick）、`${rand:min:max}`
-- 世界观测（不再需要手动 `/data get`）：
-  - `capture <var> e:<selector> health|alive|type|name|x|y|z|effect:<effectId>|effectamp:<effectId>` — 支持原版选择器如 `@e[tag=boss,limit=1]`；`effect:` 返回剩余 tick（无效果为 0），`effectamp:` 返回等级（无效果为 -1）
+- 世界/事件观测与断言（不再需要手动 `/data get`）：
+  - `capture <var> e:<selector> health|alive|type|name|x|y|z|nbt <nbtPath>|effect:<effectId>|effectamp:<effectId>` — 支持原版选择器如 `@e[tag=boss,limit=1]`；`effect:` 返回剩余 tick（无效果为 0），`effectamp:` 返回等级（无效果为 -1）；`nbt <path>` 读取 `saveWithoutId` 后的实体 NBT
   - `capture <var> block <x> <y> <z> <nbtPath>` — 读取方块实体 NBT（含 `NeoForgeData`），路径用点号与 `[n]` 列表下标，如 `NeoForgeData.craftSuccess`、`Items[0].id`
   - `capture <var> container <x> <y> <z> <slot>` — 容器槽位物品 id（空槽为 `minecraft:air`）
-  - `assert entity <selector> exists|notexists|health <op> <value>|effect <effectId> <op> <ticks>` — 失败信息始终输出实际值
+  - `assert entity <selector> exists|notexists|count <op> <n>|health <op> <value>|effect <effectId> <op> <ticks>|holding <itemId|offhand:<itemId>>|inventory <itemId> [minCount]|nbt <nbtPath> [<op>] <value>|touching <x> <y> <z>` — 失败信息始终输出实际值；`inventory` 支持玩家背包与 `InventoryCarrier`（村民等）；`touching` 判断实体碰撞箱与方块碰撞箱相交
+  - `assert blockstate <x> <y> <z> <prop=value> [prop=value ...]` — 逐属性校验方块状态（失败时列出可用属性/可选值）
+  - `assert blocktag <x> <y> <z> <blockTagId>` — 校验方块是否属于方块标签（如 `minecraft:mineable/pickaxe`）
+  - `assert redstone <x> <y> <z> [<direction>] <op> <power>` — 无方向时为最佳邻接信号，带方向时为该方向邻居对当前格发出的信号
+  - `assert item <itemId|*> count <op> <n> [near <x> <y> <z> [radius]]` / `assert item <itemId|*> exists|notexists [near ...]` — 统计掉落物实体总物品数（默认全图，`near` 半径缺省 8）
+  - `assert containerempty <x> <y> <z>` / `assert containercontains <x> <y> <z> <itemId> [count <op> <n>]`（缺省 `count >= 1`，跨槽位累计）
+  - `assert snapshot <name> [same|diff <n>]` — 与 `snapshot save` 保存的状态比较（方块状态 + 方块实体 NBT 逐位置比较，列出 ≤8 条差异样例）
+  - `assert mspt <op> <value>` — 最近 100 tick 平均 MSPT 断言
   - `assert blocknbt <x> <y> <z> <nbtPath> [<op>] <value>` — 两侧可解析为数字时按数值比较，否则支持 `= == != contains`
   - `assert container <x> <y> <z> <slot> <itemId|empty>`
+  - `assert event <type> [count <op> <n>] [contains <text...>]` — 事件断言（默认 count >= 1；`contains` 须放在最后，对匹配事件的 summary 做子串匹配）；`waituntil event ...` 同样可用
+  - 注：只依赖世界/服务器状态的断言（`item`/`container`/`containerempty`/`containercontains`/`blockstate`/`blocktag`/`redstone`/`snapshot`/`mspt`/`entity`/`event`/`blocknbt`/`var`）既可写成顶层 `assert ...`，也可以加前缀 `<bot> assert ...`（两者等价）
   - `assert render [player] <view> <baseline> <threshold>` — 离屏渲染单视图并与基线对比（见“视觉回归”）；无基线时自动记录
-- 循环：`loop <count> [as <var>] { ... }`（循环变量在每次展开时通过 `set` 注入）
-- 测试状态控制（玩家动作，不再手动 `/data` 或等冷却）：
+  - 事件类型（`EventLog`，自上次 `clearevents` 起计数，最近 1024 条保存在环形缓冲）：`join`、`leave`、`respawn`、`dimension`、`hurt`、`death`、`block_break`、`block_place`、`use_block`、`use_item`、`interact_entity`、`interact_entity_at`、`attack_entity`、`pickup`、`container_open`、`container_close`、`chat`、`advancement`、`trade`、`sleep`
+- 时间控制（见上）与测试状态控制（玩家动作，不再手动 `/data` 或等冷却）：
   - `useair [times]` — 直接发送 `ServerboundUseItemPacket`，不做方块/实体射线，保证在空气中右键
   - `sneak <on|off|toggle>` — 通过真实 `PRESS/RELEASE_SHIFT_KEY` 数据包显式控制潜行
   - `pdset <key> <value>` / `pdget <key>` — 玩家持久化 NBT；值自动识别 bool/int/long/double/string
@@ -340,25 +485,28 @@ log tick=${tick} rand=${rand:1:100}
   - `fixture platform <radius>` — 在假人脚下生成石头平台（并清空平台上方 3 格）
   - `fixture arena [radius]` — 清天气/时间、难度 NORMAL、关闭 `doMobSpawning/doDaylightCycle/doWeatherCycle`，并生成隔离平台（默认半径 8）
   - `fixture player` — 重置背包/效果/冷却/持久化数据/生命并回到出生点
+  - `fixture save <name> <x1 y1 z1> <x2 y2 z2>` / `fixture paste <name> [at <x y z>]` — 保存/粘贴区域模板（方块状态 + 方块实体 NBT；`min` 角落对齐；缺省回原位置；上限 262144 格；仅内存，重启清空）
+  - `fixture box <x1 y1 z1> <x2 y2 z2> [blockId]` — 生成长方体空心壳（默认 `minecraft:barrier`）
+  - `fixture clearitems [radius]` — 清除假人周围掉落物实体（默认 16，范围 1-128）
+  - `fixture playerstate save|restore <name>` — 保存/恢复假人完整玩家 NBT（位置/朝向/背包/效果/生命/经验/模式等；恢复时显式应用 `playerGameType` 并重发选中槽位/菜单同步）
   - `cleanup entities tag:<tag> | type:<entityId> | @e[...]` — 移除匹配实体（跳过玩家）
   - `cleanup blocks <x1> <y1> <z1> <x2> <y2> <z2>` — 区域填充空气（上限 32768 格）
-  - `random seed <long>` / `random next <double>` — 测试专用随机控制：按字段类型反射改写
-    `ServerLevel.random` 的 LCG 状态（兼容生产 SRG，无需 Mixin）。`random next 0.9` 使下一次
-    `nextDouble()` ≈0.9，20% 成功率的配方必失败；`random next 0.01` 必成功
-  - `net delay <ticks> [jitter]` / `net reorder <on|off>` / `net clear` / `net status` — 模拟客户端
-    包延迟、抖动与同一 tick 内乱序（Clientbound）；`net clear` 立即投递积压包
-  - `disconnect` / `reconnect` — 断开假玩家连接；或断开后用同一 UUID/位置/游戏模式重新登录，
-    验证 playerdata、容器与能力值重连同步
-- 条件等待：`waituntil <player> <条件...> [timeout <ticks>]`、`waituntil block|blocknbt|entity|container|var <条件...> [timeout <ticks>]`；也可写成玩家作用域 `<player> waituntil <条件...>`
-- 变量断言：`assert var <name> <expected>`（字符串/数值相等）或 `assert var <name> <op> <value>`（`> >= < <= =`）
-- 玩家（`<name> <action ...>`）：与命令动作一致，额外支持玩家断言：
-  `assert alive|dead|held <item>|inv <item> [count]|slot <i> <item>|menuslot <i> <item>|cursor <empty|itemId>|menu <name>|health <op> <value>|pos <x> <y> <z> [tol]|block <x y z> <id>|cap <name>|riding [type]|notriding|chat <text...>`
+  - `random seed <long>` / `random next <double>` — 测试专用随机控制：按字段类型反射改写 `ServerLevel.random` 的 LCG 状态（兼容生产映射，无需 Mixin）。`random next 0.9` 使下一次 `nextDouble()` ≈0.9，20% 成功率的配方必失败；`random next 0.01` 必成功
+  - `net delay <ticks> [jitter]` / `net reorder <on|off>` / `net clear` / `net status` — 模拟客户端包延迟、抖动与同一 tick 内乱序（Clientbound）；`net clear` 立即投递积压包
+  - `disconnect` / `reconnect` — 断开假玩家连接；或断开后用同一 UUID/位置/游戏模式重新登录，验证 playerdata、容器与附件重连同步
+- 条件等待：`waituntil <player> <条件...> [timeout <ticks>]`、`waituntil block|blocknbt|entity|container|var|event <条件...> [timeout <ticks>]`；也可写成玩家作用域 `<player> waituntil <条件...>`
+- 变量断言：`assert var <name> <expected>`（字符串/数值相等）或 `assert var <name> <op> <value>`（`> >= < <= = == != <>`）；`assert var <name> contains <text...>`（子串匹配，多词自动以空格拼接）
+- 玩家（`<name> <action ...>`）：与命令动作一致，额外支持：
+  - ActionPack：`key <key> once|continuous|interval <ticks>`、`stop`（停止全部持续动作/按键/挖掘/使用；若在导航中则同时取消导航）、`drop [mainhand|offhand|slot:<0-40>] [all]`、`jump`、`wakeup`、`packets clear|status`
+  - P1 导航与射线：`goto <x y z> [tol <d>] [timeout <ticks>]`、`follow <selector> [distance] [timeout <ticks>]`、`collect <itemId|nearest|any|*> [radius] [timeout <ticks>]`、`lookat entity <selector> [eyes|feet|closest]`、`trigger <...>`、`raycast <x1 y1 z1> <x2 y2 z2> [collider|outline|visual] [none|source_only|any|water]`
+  - 玩家断言：`assert alive|dead|held <item>|inv <item> [count]|slot <i> <item>|menuslot <i> <item>|cursor <empty|itemId>|menu <name>|health <op> <value>|pos <x> <y> <z> [tol]|block <x y z> <id>|cap <name>|riding [type]|notriding|chat <text...>|effect <effectId> [amp <op> <n>] [duration <op> <n>]|attribute <attributeId> <op> <value>|score <objective> <op> <value>|advancement <advancementId>`
+  - 客户端包断言：`assert title|subtitle|actionbar <text...>`、`assert screen <idContains>`、`assert sound <idContains> [count <op> <n>]`、`assert particle <idContains> [count <op> <n>]`、`assert bossbar <nameContains>`、`assert packet <PacketSimpleName> [count <op> <n>]`
 - 拖拽动作：`drag <slots> [left|right|middle]`（左/右键拖拽每槽 1 个，中键每槽整组；需先把物品拿到光标）
 - 渲染动作（需 runClient 在线，异步等待结果）：`render [target] [views|obj] [size] [front,left,...]`
   例：`bot1 render`、`bot1 render obj`、`bot1 render 384 front,top`、`bot1 render other_bot views 512`
 - 失败策略：默认遇到失败立即停止（`/efp script run <file>`）；`/efp script run <file> continue` 继续执行。
 
-示例：`examples/yvanchuxiuzhen/fabao_upgrade.exfp` + `fabao_skills.exfp`（P1-6 回归套件）、`examples/yvanchuxiuzhen/fabao_skill_damage.exfp`（实体血量/效果断言）、`examples/yvanchuxiuzhen/fabao_skill_p02.exfp`（useair / sneak / cooldown clear / pdset 连续技能测试）、`examples/yvanchuxiuzhen/lianqi_assert.exfp`（方块 NBT / 容器槽位断言 + blockdata/containerset）、`examples/yvanchuxiuzhen/fixture_smoke.exfp`（fixture/cleanup，连续运行两次结果一致）、`examples/yvanchuxiuzhen/plugin_demo.exfp` + `examples/plugin-demo/`（测试扩展 SPI 示例插件 mod）、`examples/ci/`（CI 套件的通过/失败/跳过示例）、`examples/visual/`（视觉基线对比示例）、`examples/network/net_fault.exfp`（包延迟/乱序 + 重连同步）。
+示例：`examples/features/`（P0：`tick_control.exfp`、`action_pack.exfp`、`control_flow.exfp` + `flow_helper.exfp`、`events_packets.exfp`；P1：`p1_asserts.exfp`、`p1_fixtures.exfp`、`p1_navigation.exfp`，配套 `_test/run_feature_pack.sh`）、`examples/yvanchuxiuzhen121/fabao_upgrade.exfp` + `fabao_skills.exfp`（P1-6 回归套件）、`examples/yvanchuxiuzhen121/fabao_skill_p02.exfp`（useair / sneak / cooldown clear / pdset 连续技能测试）、`examples/yvanchuxiuzhen121/lianqi_assert.exfp`（方块 NBT / 容器槽位断言 + blockdata/containerset）、`examples/yvanchuxiuzhen121/fixture_smoke.exfp`（fixture/cleanup，连续运行两次结果一致）、`examples/yvanchuxiuzhen121/plugin_demo.exfp` + `examples/plugin-demo/`（测试扩展 SPI 示例插件 mod）、`examples/wudao/`（武道模组联调示例）、`examples/ci/`（CI 套件的通过/失败/跳过示例）、`examples/visual/`（视觉基线对比示例）、`examples/network/net_fault.exfp`（包延迟/乱序 + 重连同步）。
 
 ---
 
@@ -507,6 +655,14 @@ diff 图（金甲区域标红）。
 8. **创造物品栏**：`ServerboundSetCreativeModeSlotPacket` 走真实 handler（仅创造模式生效），支持槽位 1-45、数量与完整 SNBT；`creativegive` 自动合并空槽/快捷栏。
 9. **远程渲染闭环**：自定义 `SimpleChannel`（`exfakeplayer:main`）。服务端脚本/命令发出 `RenderRequestPacket`（requestId/目标名/类型/尺寸/视图），客户端在渲染阶段执行离屏渲染后用 `RenderResultPacket` 回传文件列表；服务端 `RenderRequests` 维护请求表、超时（20 秒）并把结果回给命令者或脚本回调。没有真实客户端时请求立即失败。
 
+10. **tick 时间控制（Mixin）**：`MinecraftServerTickMixin` 只注入两处——`tickChildren` HEAD（冻结且无步进预算时 `ci.cancel()`，世界/实体/方块实体停止 tick，但 `ServerTickEvent`、脚本与命令仍按服务器循环推进；`ServerTickEvent.Pre` 调 `TickControl.beginTick()` 记录本 tick 是否驱动假玩家，冻结时跳过 `FakePlayerManager.tickPre/tickPost`）与 `waitUntilNextTick` HEAD（1.21.1 原版调度字段为纳秒 `nextTickTimeNanos / delayedTasksMaxNextTickTimeNanos`：快进时把 `delayedTasksMaxNextTickTimeNanos` 设为 `Long.MAX_VALUE` 并把 `nextTickTimeNanos` 拉回当前纳秒；自定义速率时按 `1000/rate` 毫秒推进自建 deadline 并改写两个字段；退出快进/恢复 20 TPS 时对齐一次调度）。Mixin 由 NeoForge 内置 Mixin 提供，配置为资源根目录的 `exfakeplayer.mixins.json`（`compatibilityLevel: JAVA_21`，无需 refmap——1.21.1 NeoForge 运行在官方 Mojmap 名称上），并在 `neoforge.mods.toml` 通过 `[[mixins]] config = "exfakeplayer.mixins.json"` 注册。
+11. **服务端事件日志**：`ServerEventLogger` 通过 `@EventBusSubscriber(modid = "exfakeplayer")` 自动注册到 NeoForge 游戏总线，监听 `PlayerLoggedInEvent/PlayerLoggedOutEvent/PlayerRespawnEvent/PlayerChangedDimensionEvent/LivingDamageEvent.Post/LivingDeathEvent/BlockEvent.BreakEvent/BlockEvent.EntityPlaceEvent/PlayerInteractEvent.*/AttackEntityEvent/ItemEntityPickupEvent.Post/PlayerContainerEvent.*/ServerChatEvent/AdvancementEvent.AdvancementEarnEvent/TradeWithVillagerEvent/CanPlayerSleepEvent`，写入 `EventLog`（每服务器一个，环形 1024 条 + 类型计数，`clearevents` 清空）。`hurt` 取 `LivingDamageEvent.Post#getNewDamage()` 且忽略 0 伤害；`pickup` 取 `ItemEntityPickupEvent.Post#getOriginalStack()`（拾取前的原始堆叠）；`advancement` 使用 `AdvancementHolder#id()`；`sleep` 在 `CanPlayerSleepEvent#getProblem() == null` 时记录。`PlayerActions.chat` 在广播前手动发布 NeoForge `ServerChatEvent`（可被监听/取消/改写），模拟客户端捕获 `ClientboundPlayerChatPacket`/`ClientboundDisguisedChatPacket` 到聊天日志。
+12. **模拟客户端包语义记录**：`SimulatedClient` 拆开 `ClientboundBundlePacket` 逐包计数，并额外解析 `ClientboundSetTitleTextPacket`/`SetSubtitleTextPacket`/`SetActionBarTextPacket`（record 访问器 `text()`）/`ClearTitlesPacket`/`ClientboundSoundPacket`（`getSound()` Holder → 注册表 id）/`ClientboundLevelParticlesPacket`/`ClientboundBossEventPacket`（`dispatch(Handler)`）/`ClientboundOpenScreenPacket`（`BuiltInRegistries.MENU` 注册表 id，如 `minecraft:generic_9x3`）/`ClientboundGameEventPacket` 写入 `packetNotes`（最近 256 条）与 `latestTitle/...` 缓存；`packets clear` 清空计数与语义缓存。
+13. **脚本控制流**：`ScriptParser` 改为「行 → AST → 带跳转地址的扁平指令」：`if/elif/else`、`while`、运行时 `loop`、`break/continue` 编译为 `JUMP`/`JUMP_IF_FALSE`（条件 token 存于 `ScriptOp.cond`，运行时复用 `waituntil` 求值并支持 `not`；回跳超过 200000 次判死循环）；`include` 在解析期展开（最多 8 层、循环包含报错）；`fork <label>` 在 `ScriptManager.startFork` 中创建独立 `ScriptRunner`（自己的 runId/结果文件/变量副本，共享 `branches` 表支持嵌套 fork），`join` 轮询分支状态并传播失败，主脚本 `finish` 时停止仍未结束的分支。`}` 与 `elif`/`else` 同行写法在词法阶段拆行。
+14. **ActionPack**：`KeySimulator` 新增 `once`（use=准星右键 `useRaycast`、attack=准星攻击 `attackRaycast`）、`continuous`（= `down`：攻击每 5 tick 一次、使用保持长按）、`interval <ticks>`（调度器周期执行，首次立即执行）与 `stopAll`（松开按键、取消 hold/press/interval/连击任务、`abortActiveMine`、`endUse`）；`PlayerActions.drop(target, all)` 对 `mainhand` 走真实数据包（Q/Ctrl+Q），对 `offhand`/`slot:N` 直接修改背包并调用 `Player#drop`（仍触发 `PlayerDropItemEvent`/NeoForge 对应事件）；`SpawnOptions` 解析 `at/facing/in`（游戏模式或维度）并兼容旧位置参数与 `~` 相对坐标。
+15. **P1 断言/观测库**：`ScriptRunner` 新增 `TRIGGER`/`SNAPSHOT` 指令与一组服务端/玩家断言：方块状态按 `Property#getValue` 校验并输出可选值；方块标签用 `TagKey.create(Registries.BLOCK, ...)` + `BlockState#is`；红石信号 `getBestNeighborSignal` / `getSignal(pos.relative(dir), dir)`；掉落物按 `ItemEntity` 统计；容器走 `Container`；实体断言用 `EntitySelectorParser(reader, true)` + `CommandSourceStack`（假玩家源临时 `withPermission(2)`，否则 `@e` 报权限错误）与 `saveWithoutId` NBT 路径；`touching` 用方块碰撞形状 `bounds().move(pos)` 与实体 `AABB` 相交；玩家效果/属性/计分板/进度适配 1.21.1 API：`Holder<MobEffect>`（`BuiltInRegistries.MOB_EFFECT.wrapAsHolder`）+ `MobEffectInstance`、`Holder<Attribute>`（`BuiltInRegistries.ATTRIBUTE.getHolder`）+ `AttributeInstance#getValue`、`Scoreboard#getOrCreatePlayerScore(ScoreHolder.forNameOnly(name), objective).get()`、`ServerAdvancementManager#get(ResourceLocation)` → `AdvancementHolder` + `PlayerAdvancements#getOrStartProgress(holder).isDone()`。只依赖世界的断言在 `<bot> assert ...` 时自动转交服务端实现（`isServerOnlyAssert`）。capture 新增 `inv`（按容器下标升序拼确定性 JSON）、`effect:`/`effectamp:`/`attr:`/`score:`/`adv:`、`raycast`（`Level#clip(ClipContext)`，统一使用 `CollisionContext.empty()`，支持 collider/outline/visual 与流体模式）、`mspt`/`tps`（`MinecraftServer#getTickTimesNanos()` 非 0 样本平均）与 `e:<sel> nbt <path>`。
+16. **夹具、确定性触发与快照**：`RegionTemplates` 以 `BlockState[]` + `BlockEntity#saveWithFullMetadata(level.registryAccess())` 保存模板，粘贴时 `level.setBlock(pos, state, Block.UPDATE_CLIENTS)` 后再 `BlockEntity#loadWithComponents(tag, level.registryAccess())`（重写 x/y/z）还原容器内容；`SnapshotStore` 同结构逐位置比较状态与方块实体 NBT（`Objects.equals`）并列出差异样例；`FixtureActions` 新增 `box`（`setBlockAndUpdate` 包壳）、`clearitems`、`playerstate`（`ServerPlayer#saveWithoutId` / `Entity#load` + 显式 `GameType.byId(tag.getInt("playerGameType"))` 与 `setGameMode`、重发 `ClientboundSetCarriedItemPacket`、菜单 `broadcastChanges`）；`WorldTriggers` 直接调用 `BlockState#randomTick`（每次循环重读当前状态）、`Level#scheduleTick`、`Level#blockEvent`（下一 tick 由 `ServerLevel` 处理，`triggerEvent` 返回 true 时广播 `ClientboundBlockEventPacket`）、`updateNeighborsAt`/`updateNeighbourForOutputSignal`/`LightEngine#checkBlock`、`Entity#discard`（跳过玩家）。模板/快照/玩家状态按服务器存于 `IdentityHashMap`，`ServerStoppedEvent` 清理。
+17. **服务端寻路导航**：`Navigation` 在脚下方块格上做 4 方向 A*（可站立 = 脚+头两格可通行且非流体/火/仙人掌/细雪 + 下方完整碰撞方块 `maxY ≥ 1` 且非岩浆块/营火等伤害方块；平地代价 1、跳上 1 格代价 2、下落 1-3 格代价 1+0.5×落差；上限 8000 次扩展与 ±6 高度窗口）；每 tick 在 `keys.tickPre()` 之后、`ServerPlayer#doTick()` 之前由 `tickNavigation` 写入 `zza=1` 与目标朝向 `yaw/yHeadRot/yBodyRot`，目标高于脚部或平地卡住 20 tick 时 `setJumping(true)`（服务端 `LivingEntity#aiStep` 在 `jumping && onGround` 时调用 `jumpFromGround`），路径点到达判定为水平 0.35 半径内且 |dy|≤0.85；卡住 80 tick / 超时 / 无路径则失败；`follow` 每 10 tick 重新规划，`collect` 在 1.15 格内原地等待拾取（40 tick 超时），`stop` 取消导航并回调 CANCELLED，玩家移除/停服静默取消。
 ---
 
 ## 已知限制
@@ -518,6 +674,13 @@ diff 图（金甲区域标红）。
 - `openmenu crafting` 会临时放置一个工作台方块并在关闭后移除；`openblock <pos>` 则完全真实（右键已有方块）。
 - 船驾驶为简化的客户端物理（服务端载具移动包权威、碰撞/落地由服务端校验）：不做水面浮力/上下浮动、不做复杂船体倾覆；矿车等由服务端物理驱动的载具只同步位置。
 - 创造槽位（`creative set`）使用 InventoryMenu 编号；脚本断言 `assert slot <i>` 使用玩家背包容器下标（hotbar 0-8、背包 9-35、盔甲 36-39、副手 40）。
+- 导航寻路假设整格碰撞地形：水/岩浆/火/仙人掌/细雪/岩浆块/营火等视为不可通行，不识别台阶/楼梯/门/栅栏门/梯子/船等非整格通行方式（卡住 80 tick 后失败）；同一假人同时只能有一个导航任务（再次 `goto/follow/collect` 需先 `stop` 或等待结束）；导航期间每 tick 覆盖 `zza/yaw/jumping`，会与本脚本或 fork 分支的 `key` 移动输入冲突；`collect` 对仍有 pickup delay 的掉落物等待 40 tick 后失败。
+- `fixture save/paste` 模板、`snapshot` 快照与 `fixture playerstate` 状态仅存在内存（按服务器实例隔离，重启清空），单次区域上限 262144 格（64³）；快照比较使用方块实体完整 NBT（`saveWithFullMetadata`），仍在变化的容器/漏斗等会体现为差异。
+- `fixture playerstate restore` 通过 `Entity#load` 恢复玩家 NBT 并显式补上游戏模式（原版只在 `PlayerList` 登录流程中读取 `playerGameType`）；不恢复客户端侧正在打开的菜单，也不会重置能力/冷却缓存。
+- `trigger randomtick` 直接调用一次 `BlockState#randomTick`（不读取 `randomTickSpeed` 规则）；`trigger blockevent` 需在下一 tick 方块事件被 `ServerLevel` 处理且该格仍是原方块；`trigger tiletick` 只调度方块计划刻；`trigger removeentity` 直接 `discard`，不触发死亡/掉落流程。
+- 假玩家默认权限等级 0：需要 `@e` 选择器的解析（`follow` / `lookat entity` / `cleanup entities @e[...]`）会临时 `withPermission(2)` 再调用 `findEntities`，不会修改假人的真实 OP 状态。
+- tick 时间控制依赖 `exfakeplayer.mixins.json`（已在 `neoforge.mods.toml` 的 `[[mixins]]` 注册）以及 `MinecraftServer` 的 `nextTickTimeNanos / delayedTasksMaxNextTickTimeNanos` 字段；若未来 NeoForge/Minecraft 版本修改这两个字段名或调度方式，需要同步调整 `MinecraftServerTickMixin`。
+- 1.21.1 脚本物品 NBT 使用 1.20.5+ 组件格式：`{Item:{id:"minecraft:diamond",count:3},PickupDelay:32767s}`（`count` 为 int，不再有 `Count:3b`/`tag`）；`/item replace ...` 建议改用框架动作 `containerset <x y z> <slot> <item> [count]`。
 - 客户端渲染自动化参数 `EFP_CLIENT_TEST_PLAYER` 会以 `--quickPlayMultiplayer 127.0.0.1:25565` 自动连服，仅在测试时设置。
 
 ---
@@ -526,23 +689,29 @@ diff 图（金甲区域标红）。
 
 ```
 1.21.1exfakeplayer/
-├─ build.gradle / gradle.properties / settings.gradle
+├─ build.gradle / gradle.properties / settings.gradle   ModDevGradle 2.0.144 + NeoForge 21.1.249（JDK 21）
 ├─ src/main/java/com/lisheng/exfakeplayer/
-│  ├─ ExFakePlayerMod.java          主类（命令/tick/生命周期）
+│  ├─ ExFakePlayerMod.java          主类（命令/tick/生命周期/事件/插件）
 │  ├─ api/                          公共 API（spawn/get/execute/ActionResult/事件）
 │  │  └─ test/                      测试扩展 SPI（ExFakePlayerTestPlugin/TestExtensions/TestContext/事件）
-│  ├─ command/ExFakePlayerCommand   /efp 命令树
+│  ├─ command/ExFakePlayerCommand   /efp 命令树（含 tick/events/trigger/snapshot/stop/spawn options）
+│  ├─ mixin/MinecraftServerTickMixin  tick 控制混入（tickChildren 取消 + waitUntilNextTick 纳秒调度改写）
 │  ├─ server/
 │  │  ├─ FakePlayerManager          注册表与 spawn/remove
 │  │  ├─ FakePlayerController       玩家门面（tick/调度/历史）
-│  │  ├─ SimulatedClient            模拟客户端（Clientbound 捕获/传送 ack）
+│  │  ├─ SimulatedClient            模拟客户端（Clientbound 捕获/传送 ack/包语义记录/包计数）
 │  │  ├─ ServerDiagnostics          diag/recipecheck
-│  │  ├─ action/                    按键/动作/挖掘/GUI/夹具/调度器/分发表
+│  │  ├─ tick/TickControl           tick 状态机与统一入口（freeze/step/rate/sprint/stop/status）
+│  │  ├─ event/EventLog + ServerEventLogger   NeoForge 事件日志与 @EventBusSubscriber 监听
+│  │  ├─ action/                    按键(ActionPack)/动作/挖掘/GUI/夹具(模板·box·playerstate)/调度器/分发表/SpawnOptions/WorldTriggers/Navigation
 │  │  ├─ dump/                      NBT/反射/attachment/内存 dump
 │  │  ├─ integration/               可选模组集成（FabaoIntegration/FabaoTestPlugin）
 │  │  ├─ plugin/                    测试插件注册表（ServiceLoader + NeoForge 事件）
-│  │  └─ script/                    DSL 解析/执行/管理
+│  │  └─ script/                    DSL 解析（AST/跳转/include/fork）/执行/管理/SnapshotStore 区域快照
 │  └─ client/                       客户端命令、离屏五视图、OBJ 导出
-├─ examples/                        示例脚本 + 修仙联调 + plugin-demo 示例插件 mod
-└─ _test/                           RCON 测试脚本（rcon.cjs / run_selftest.sh）
+├─ src/main/resources/
+│  ├─ exfakeplayer.mixins.json      Mixin 配置（在 neoforge.mods.toml 的 [[mixins]] 注册）
+│  └─ META-INF/...                  neoforge.mods.toml（version 1.21.1-0.3.0）+ accesstransformer.cfg
+├─ examples/                        示例脚本（features/ 为 P0+P1 回归）+ 修仙联调 + 武道示例 + plugin-demo 示例插件 mod
+└─ _test/                           RCON 测试脚本（rcon.cjs / run_suite.cjs / run_selftest.sh / run_feature_pack.sh）
 ```

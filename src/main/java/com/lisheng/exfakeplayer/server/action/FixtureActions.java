@@ -16,17 +16,23 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
+import javax.annotation.Nullable;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -38,6 +44,8 @@ public final class FixtureActions {
 
     private static final int MAX_PLATFORM_RADIUS = 32;
     private static final long MAX_CLEANUP_VOLUME = 32768L;
+    /** fixture playerstate 存档：每服务器 名字 → 玩家 NBT。 */
+    private static final Map<MinecraftServer, Map<String, CompoundTag>> PLAYER_STATES = new IdentityHashMap<>();
 
     private final FakePlayerController controller;
     private final PlayerActions actions;
@@ -45,6 +53,12 @@ public final class FixtureActions {
     FixtureActions(FakePlayerController controller, PlayerActions actions) {
         this.controller = controller;
         this.actions = actions;
+    }
+
+    /** 服务器停止时清理静态缓存（模板/玩家状态）。 */
+    public static synchronized void onServerStopped(MinecraftServer server) {
+        PLAYER_STATES.remove(server);
+        RegionTemplates.onServerStopped(server);
     }
 
     private ServerPlayer player() {
@@ -198,6 +212,137 @@ public final class FixtureActions {
                 + String.format(Locale.ROOT, "%.2f,%.2f,%.2f", pos.x, pos.y, pos.z));
     }
 
+    /**
+     * fixture save &lt;name&gt; &lt;x1 y1 z1&gt; &lt;x2 y2 z2&gt;：把区域内方块与方块实体 NBT 保存为内存模板。
+     */
+    public ActionResult saveRegion(String name, BlockPos a, BlockPos b) {
+        try {
+            int volume = RegionTemplates.save(this.controller.server(), player().serverLevel(), name, a, b);
+            return ActionResult.success("saved template '" + name + "' (" + volume + " blocks) at "
+                    + new BlockPos(Math.min(a.getX(), b.getX()), Math.min(a.getY(), b.getY()), Math.min(a.getZ(), b.getZ())).toShortString());
+        } catch (IllegalArgumentException e) {
+            return ActionResult.failed(e.getMessage());
+        }
+    }
+
+    /**
+     * fixture paste &lt;name&gt; [at &lt;x y z&gt;]：把模板粘贴到指定位置（min 角落对齐；默认原位置）。
+     */
+    public ActionResult pasteRegion(String name, @Nullable BlockPos at) {
+        try {
+            RegionTemplates.PasteResult result = RegionTemplates.paste(this.controller.server(), player().serverLevel(), name, at);
+            this.controller.client().pump();
+            return ActionResult.success("pasted template '" + name + "' at " + result.origin().toShortString()
+                    + " (" + result.volume() + " blocks)");
+        } catch (IllegalArgumentException e) {
+            return ActionResult.failed(e.getMessage());
+        }
+    }
+
+    /**
+     * fixture box &lt;x1 y1 z1&gt; &lt;x2 y2 z2&gt; [blockId]：用指定方块（默认 barrier）包出长方体空壳。
+     */
+    public ActionResult box(BlockPos a, BlockPos b, @Nullable String blockSpec) {
+        ServerLevel level = player().serverLevel();
+        String spec = blockSpec == null || blockSpec.isBlank() ? "minecraft:barrier" : normalizeId(blockSpec);
+        net.minecraft.resources.ResourceLocation id = net.minecraft.resources.ResourceLocation.tryParse(spec);
+        if (id == null || !BuiltInRegistries.BLOCK.containsKey(id)) {
+            return ActionResult.failed("unknown block: " + spec);
+        }
+        Block block = BuiltInRegistries.BLOCK.get(id);
+        BlockState state = block.defaultBlockState();
+        int minX = Math.min(a.getX(), b.getX());
+        int minY = Math.min(a.getY(), b.getY());
+        int minZ = Math.min(a.getZ(), b.getZ());
+        int maxX = Math.max(a.getX(), b.getX());
+        int maxY = Math.max(a.getY(), b.getY());
+        int maxZ = Math.max(a.getZ(), b.getZ());
+        long volume = (long) (maxX - minX + 1) * (maxY - minY + 1) * (maxZ - minZ + 1);
+        if (volume > RegionTemplates.MAX_VOLUME) {
+            return ActionResult.failed("box too large (" + volume + " blocks, max " + RegionTemplates.MAX_VOLUME + ")");
+        }
+        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+        int placed = 0;
+        for (int x = minX; x <= maxX; x++) {
+            for (int y = minY; y <= maxY; y++) {
+                for (int z = minZ; z <= maxZ; z++) {
+                    boolean surface = x == minX || x == maxX || y == minY || y == maxY || z == minZ || z == maxZ;
+                    if (!surface) {
+                        continue;
+                    }
+                    cursor.set(x, y, z);
+                    if (level.getBlockState(cursor) != state) {
+                        level.setBlockAndUpdate(cursor.immutable(), state);
+                        placed++;
+                    }
+                }
+            }
+        }
+        this.controller.client().pump();
+        return ActionResult.success("box shell " + spec + " at " + new BlockPos(minX, minY, minZ).toShortString()
+                + ".." + new BlockPos(maxX, maxY, maxZ).toShortString() + " placed=" + placed);
+    }
+
+    /**
+     * fixture clearitems [radius]：清除假人周围的掉落物实体（默认半径 16）。
+     */
+    public ActionResult clearItems(int radius) {
+        if (radius < 1 || radius > 128) {
+            return ActionResult.failed("radius must be 1-128");
+        }
+        ServerPlayer player = player();
+        ServerLevel level = player.serverLevel();
+        AABB box = player.getBoundingBox().inflate(radius);
+        List<ItemEntity> items = level.getEntitiesOfClass(ItemEntity.class, box, e -> e.isAlive() && !e.isRemoved());
+        for (ItemEntity item : items) {
+            item.discard();
+        }
+        this.controller.client().pump();
+        return ActionResult.success("cleared " + items.size() + " item entities within " + radius + " blocks");
+    }
+
+    /**
+     * fixture playerstate save &lt;name&gt;：保存该假人的完整玩家 NBT（背包/效果/位置/模式/生命/经验等）。
+     */
+    public ActionResult savePlayerState(String name) {
+        CompoundTag tag = new CompoundTag();
+        player().saveWithoutId(tag);
+        playerStates(this.controller.server()).put(name, tag);
+        return ActionResult.success("saved player state '" + name + "' (" + tag.size() + " NBT keys)");
+    }
+
+    /**
+     * fixture playerstate restore &lt;name&gt;：从存档恢复该假人的玩家 NBT。
+     */
+    public ActionResult restorePlayerState(String name) {
+        CompoundTag saved = playerStates(this.controller.server()).get(name);
+        if (saved == null) {
+            return ActionResult.failed("player state not found: " + name + " (saved: "
+                    + playerStates(this.controller.server()).keySet() + ")");
+        }
+        ServerPlayer player = player();
+        player.load(saved.copy());
+        // 原版在 PlayerList.placeNewPlayer 里单独根据 playerGameType 应用模式，Entity#load 不会读它，这里补上
+        if (saved.contains("playerGameType", 99)) {
+            player.setGameMode(net.minecraft.world.level.GameType.byId(saved.getInt("playerGameType")));
+        }
+        this.controller.rebind();
+        player = this.controller.player();
+        player.connection.send(new net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket(
+                player.getInventory().selected));
+        player.inventoryMenu.broadcastChanges();
+        player.containerMenu.broadcastChanges();
+        this.controller.client().pump();
+        return ActionResult.success("restored player state '" + name + "': pos="
+                + String.format(Locale.ROOT, "%.2f,%.2f,%.2f", player.getX(), player.getY(), player.getZ())
+                + " mode=" + player.gameMode.getGameModeForPlayer().getName()
+                + " health=" + player.getHealth());
+    }
+
+    private static Map<String, CompoundTag> playerStates(MinecraftServer server) {
+        return PLAYER_STATES.computeIfAbsent(server, s -> new java.util.LinkedHashMap<>());
+    }
+
     private static BlockPos findSpawnStandPosition(ServerLevel level, BlockPos spawn) {
         BlockPos feet = spawn;
         for (int i = 0; i < 6; i++) {
@@ -237,7 +382,7 @@ public final class FixtureActions {
         List<Entity> matches = new ArrayList<>();
         if (mode.equals("selector")) {
             try {
-                CommandSourceStack source = player.createCommandSourceStack();
+                CommandSourceStack source = player.createCommandSourceStack().withPermission(2);
                 StringReader reader = new StringReader(value);
                 EntitySelector selector = new EntitySelectorParser(reader, true).parse();
                 if (reader.canRead()) {

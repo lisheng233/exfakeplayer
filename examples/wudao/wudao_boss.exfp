@@ -1,0 +1,20 @@
+# 武道（Wudao）Boss 冒烟：假人执行 /wudao boss spawn，断言实体与血量
+require mod wudao
+despawn wu_bot
+spawn wu_bot
+wait 20
+server gamemode creative wu_bot
+wait 10
+wu_bot assert alive
+server kill @e[type=wudao:boss]
+wu_bot op true
+wu_bot cmd "wudao boss spawn"
+wait 5
+assert entity @e[type=wudao:boss,limit=1] exists
+capture hp e:@e[type=wudao:boss,limit=1] health
+assert var hp > 0
+wu_bot op false
+server kill @e[type=wudao:boss]
+assert entity @e[type=wudao:boss,limit=1] notexists
+say wudao boss done
+despawn wu_bot

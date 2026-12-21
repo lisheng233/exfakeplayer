@@ -1,0 +1,74 @@
+# P1 导航回归：goto（平走/跳上 1 格/下落）、follow、collect、lookat entity、raycast
+despawn e_bot
+spawn e_bot at 2 200 2 facing 0 0 in creative
+wait 20
+# 清空整背包（护甲/主背包/快捷栏/副手），保证脚本可重复运行
+loop 41 as __ci {
+    calc __cs ${__ci} + 5
+    e_bot creativeset ${__cs} minecraft:air
+}
+e_bot slot 0
+e_bot fixture clearitems 32
+e_bot cleanup entities tag:efp_p1
+e_bot cleanup entities @e[x=0,y=198,z=0,dx=8,dy=10,dz=8,type=!minecraft:player]
+e_bot cleanup entities type:minecraft:item
+e_bot cleanup blocks 0 200 0 6 205 6
+server fill 0 199 0 6 199 6 minecraft:stone
+e_bot move 1.5 200 1.5
+wait 5
+# --- goto 平地：从 (1.5,200,1.5) 走到 (5.5,200,5.5) ---
+e_bot goto 5.5 200 5.5 tol 0.6 timeout 160
+e_bot assert pos 5.5 200 5.5 0.9
+log goto flat ok
+# --- goto 跳上 1 格：在 (5,200,4) 放石头，走到其顶面 (5.5,201,4.5) ---
+server setblock 5 200 4 minecraft:stone
+wait 1
+e_bot goto 5.5 201 4.5 tol 0.6 timeout 100
+e_bot assert pos 5.5 201 4.5 0.9
+log goto step-up ok
+# --- goto 下落：从 (5.5,201,4.5) 回到地面 (3.5,200,4.5) ---
+e_bot goto 3.5 200 4.5 tol 0.6 timeout 100
+e_bot assert pos 3.5 200 4.5 0.9
+log goto drop ok
+# --- follow：跟随 NoAI 绵羊直到 1.2 格内 ---
+server summon minecraft:sheep 1.5 200 4.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,Tags:["efp_p1","efp_p1l"]}
+wait 3
+e_bot follow @e[tag=efp_p1l,limit=1] 1.2 timeout 120
+e_bot assert pos 2.5 200 4.5 1.0
+log follow ok
+# 移走用来测试跟随的绵羊，避免挡住后续拾取路线
+e_bot cleanup entities tag:efp_p1l
+# --- collect：走到最近钻石掉落物旁并自动拾取 ---
+server summon minecraft:item 1.5 200 1.5 {Item:{id:"minecraft:diamond",count:1},PickupDelay:0s}
+wait 5
+e_bot collect minecraft:diamond 8 timeout 120
+wait 2
+e_bot assert inv minecraft:diamond 1
+e_bot assert item minecraft:diamond notexists near 1.5 200 1.5 3
+log collect ok
+# --- lookat entity：注视绵羊眼睛（yaw 约 -76，pitch 约 +5） ---
+server summon minecraft:sheep 5.5 200 2.5 {NoAI:1b,Silent:1b,PersistenceRequired:1b,Tags:["efp_p1","efp_p1k"]}
+wait 3
+e_bot lookat entity @e[tag=efp_p1k,limit=1] eyes
+wait 1
+capture yw e_bot yaw
+capture pt e_bot pitch
+log lookat yaw=${yw} pitch=${pt}
+assert var yw >= -90
+assert var yw <= -60
+assert var pt >= -15
+assert var pt <= 15
+log lookat entity ok
+# --- raycast：动作 + capture（命中脚下平台顶面） ---
+capture rc raycast 4.5 201.5 2.5 4.5 198.5 2.5
+log raycast=${rc}
+assert var rc minecraft:stone@4,199,2/up
+e_bot raycast 4.5 208 2.5 4.5 198.5 2.5
+log raycast action ok
+# 清理
+e_bot fixture clearitems 32
+e_bot cleanup entities tag:efp_p1
+e_bot cleanup entities @e[x=0,y=198,z=0,dx=8,dy=10,dz=8,type=!minecraft:player]
+e_bot cleanup blocks 0 200 0 6 205 6
+despawn e_bot
+log p1_navigation done
