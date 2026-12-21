@@ -2,10 +2,16 @@ package com.lisheng.exfakeplayer.server.action;
 
 import com.lisheng.exfakeplayer.api.ActionResult;
 import com.lisheng.exfakeplayer.server.FakePlayerController;
+import com.mojang.brigadier.StringReader;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.arguments.selector.EntitySelector;
+import net.minecraft.commands.arguments.selector.EntitySelectorParser;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.util.Mth;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.nbt.ByteTag;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.DoubleTag;
@@ -87,6 +93,7 @@ public final class PlayerActions {
     private final GuiActions gui;
     private final VehicleActions vehicle;
     private final FixtureActions fixtures;
+    private final Navigation navigation;
     private int sequenceCounter = 1;
     private boolean using;
     private BlockPos activeMinePos;
@@ -99,6 +106,7 @@ public final class PlayerActions {
         this.gui = new GuiActions(controller, this);
         this.vehicle = new VehicleActions(controller);
         this.fixtures = new FixtureActions(controller, this);
+        this.navigation = new Navigation(controller);
     }
 
     public GuiActions gui() {
@@ -111,6 +119,58 @@ public final class PlayerActions {
 
     public FixtureActions fixtures() {
         return fixtures;
+    }
+
+    public Navigation navigation() {
+        return navigation;
+    }
+
+    /** 每 tick 在 keys.tickPre 之后驱动寻路导航（导航直接写 zza/jumping/yaw）。 */
+    public void tickNavigation() {
+        this.navigation.tick();
+    }
+
+    /**
+     * lookat entity &lt;selector&gt; [eyes|feet|closest]：注视实体（Carpet PVP 的 look upon 语义）。
+     * eyes = 实体眼睛位置；feet = 脚部位置；closest = 实体碰撞箱上离玩家眼睛最近的点。
+     */
+    public ActionResult lookAtEntity(String selectorText, String mode) {
+        ServerPlayer player = player();
+        Entity target;
+        try {
+            StringReader reader = new StringReader(selectorText);
+            EntitySelector selector = new EntitySelectorParser(reader, true).parse();
+            if (reader.canRead()) {
+                return ActionResult.failed("trailing characters after selector: '" + reader.getRemaining() + "'");
+            }
+            // 假玩家默认权限等级 0，而 @e 选择器要求等级 2：临时提权后再解析
+            CommandSourceStack source = player.createCommandSourceStack().withPermission(net.minecraft.server.permissions.LevelBasedPermissionSet.GAMEMASTER);
+            List<Entity> found = new ArrayList<>(selector.findEntities(source));
+            if (found.isEmpty()) {
+                return ActionResult.failed("entity selector '" + selectorText + "' found no entity");
+            }
+            found.sort(java.util.Comparator.comparingDouble(e -> e.distanceToSqr(player)));
+            target = found.get(0);
+        } catch (CommandSyntaxException e) {
+            return ActionResult.failed("entity selector '" + selectorText + "' failed: " + e.getMessage());
+        }
+        String m = mode.toLowerCase(Locale.ROOT);
+        Vec3 point;
+        switch (m) {
+            case "eyes", "eye" -> point = target.getEyePosition(1.0F);
+            case "feet", "foot" -> point = target.position();
+            case "closest", "center" -> {
+                AABB box = target.getBoundingBox();
+                Vec3 eye = player.getEyePosition(1.0F);
+                point = new Vec3(Mth.clamp(eye.x, box.minX, box.maxX), Mth.clamp(eye.y, box.minY, box.maxY),
+                        Mth.clamp(eye.z, box.minZ, box.maxZ));
+            }
+            default -> {
+                return ActionResult.failed("lookat entity mode must be eyes|feet|closest, got: " + mode);
+            }
+        }
+        ActionResult looked = this.lookAt(point);
+        return ActionResult.success("look at " + target.getName().getString() + " (" + m + "): " + looked.message());
     }
 
     private ServerPlayer player() {
@@ -183,13 +243,88 @@ public final class PlayerActions {
     }
 
     public ActionResult drop(boolean all) {
+        return this.drop("mainhand", all);
+    }
+
+    /**
+     * 丢弃物品：
+     * <ul>
+     *   <li>{@code mainhand}：当前选中快捷栏槽位，走真实 {@code ServerboundPlayerActionPacket}（Q / Ctrl+Q）；</li>
+     *   <li>{@code offhand}：副手槽（背包下标 40）；</li>
+     *   <li>{@code slot:N} / 数字 N（0-40）：指定背包下标（0-8 快捷栏、9-35 主背包、36-39 盔甲、40 副手）。</li>
+     * </ul>
+     * 非主手槽位直接修改背包并调用 {@code Player#drop}（仍会触发 Forge 的 PlayerDropItemEvent）。
+     */
+    public ActionResult drop(String target, boolean all) {
         ServerPlayer player = player();
-        ServerboundPlayerActionPacket.Action action = all
-                ? ServerboundPlayerActionPacket.Action.DROP_ALL_ITEMS
-                : ServerboundPlayerActionPacket.Action.DROP_ITEM;
-        player.connection.handlePlayerAction(new ServerboundPlayerActionPacket(action, BlockPos.ZERO, Direction.DOWN, this.nextSequence()));
+        String normalized = target.toLowerCase(Locale.ROOT);
+        if (normalized.equals("mainhand") || normalized.equals("hand") || normalized.equals("selected")) {
+            ServerboundPlayerActionPacket.Action action = all
+                    ? ServerboundPlayerActionPacket.Action.DROP_ALL_ITEMS
+                    : ServerboundPlayerActionPacket.Action.DROP_ITEM;
+            player.connection.handlePlayerAction(new ServerboundPlayerActionPacket(action, BlockPos.ZERO, Direction.DOWN, this.nextSequence()));
+            this.controller.client().pump();
+            return ActionResult.success(all ? "dropped entire stack" : "dropped one item");
+        }
+        int invSlot;
+        if (normalized.equals("offhand")) {
+            invSlot = 40;
+        } else {
+            String number = normalized.startsWith("slot:") ? normalized.substring(5) : normalized;
+            try {
+                invSlot = Integer.parseInt(number);
+            } catch (NumberFormatException e) {
+                return ActionResult.failed("usage: drop [mainhand|offhand|slot:<0-40>|all]");
+            }
+        }
+        if (invSlot < 0 || invSlot >= player.getInventory().getContainerSize()) {
+            return ActionResult.failed("inventory slot must be 0-40 (0-8 hotbar, 9-35 main, 36-39 armor, 40 offhand)");
+        }
+        ItemStack stack = player.getInventory().getItem(invSlot);
+        if (stack.isEmpty()) {
+            return ActionResult.failed("inventory slot " + invSlot + " is empty");
+        }
+        String itemId = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+        int count = all ? stack.getCount() : 1;
+        ItemStack dropped;
+        if (all) {
+            dropped = stack.copy();
+            player.getInventory().setItem(invSlot, ItemStack.EMPTY);
+        } else {
+            dropped = stack.split(1);
+        }
+        player.getInventory().setChanged();
+        player.containerMenu.broadcastChanges();
+        // 26.3 的 Player 不再提供 drop(ItemStack, boolean)：直接生成带拾取延迟的掉落物并朝视线方向抛出
+        net.minecraft.world.entity.item.ItemEntity dropEntity = new net.minecraft.world.entity.item.ItemEntity(
+                player.level(), player.getX(), player.getEyeY() - 0.3D, player.getZ(), dropped.copy());
+        dropEntity.setPickUpDelay(40);
+        dropEntity.setThrower(player);
+        float pitchRad = player.getXRot() * ((float) Math.PI / 180.0F);
+        float yawRad = player.getYRot() * ((float) Math.PI / 180.0F);
+        double speed = 0.3D;
+        dropEntity.setDeltaMovement(
+                -Math.sin(yawRad) * Math.cos(pitchRad) * speed,
+                -Math.sin(pitchRad) * speed + 0.1D,
+                Math.cos(yawRad) * Math.cos(pitchRad) * speed);
+        player.level().addFreshEntity(dropEntity);
         this.controller.client().pump();
-        return ActionResult.success(all ? "dropped entire stack" : "dropped one item");
+        return ActionResult.success("dropped " + count + "x " + itemId + " from inventory slot " + invSlot,
+                Map.of("slot", invSlot, "item", itemId, "count", count));
+    }
+
+    /**
+     * 叫醒正在睡觉的假玩家（发送真实的 {@code STOP_SLEEPING} 玩家命令包）。
+     */
+    public ActionResult wakeUp() {
+        ServerPlayer player = player();
+        if (!player.isSleeping()) {
+            return ActionResult.failed("player is not sleeping");
+        }
+        player.connection.handlePlayerCommand(new ServerboundPlayerCommandPacket(
+                player, ServerboundPlayerCommandPacket.Action.STOP_SLEEPING));
+        this.controller.client().pump();
+        return ActionResult.success("woke up");
     }
 
     public ActionResult swapOffhand() {
@@ -987,6 +1122,7 @@ public final class PlayerActions {
     public ActionResult chat(String text) {
         ServerPlayer player = player();
         try {
+            // 与真实客户端聊天路径一致：broadcastChatMessage 会触发 Fabric ServerMessageEvents.CHAT_MESSAGE（可被监听/取消）
             PlayerChatMessage message = PlayerChatMessage.unsigned(player.getUUID(), text);
             this.controller.server().getPlayerList().broadcastChatMessage(
                     message, player.createCommandSourceStack(), ChatType.bind(ChatType.CHAT, player));

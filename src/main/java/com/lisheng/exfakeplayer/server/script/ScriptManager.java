@@ -4,6 +4,7 @@ import com.lisheng.exfakeplayer.ExFakePlayerMod;
 import com.lisheng.exfakeplayer.util.ExFileUtils;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.server.MinecraftServer;
+import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -94,13 +95,53 @@ public final class ScriptManager {
 
     public ScriptRunner run(String scriptName, String source, CommandSourceStack initiator,
                             boolean failFast, int maxTicks) throws ScriptParser.ScriptException {
-        List<ScriptParser.ScriptOp> ops = ScriptParser.parse(source);
+        ScriptParser.ParsedScript parsed = ScriptParser.parseScript(source, this::resolveInclude, scriptName);
         String safeName = scriptName.replaceAll("[^a-zA-Z0-9._-]", "_");
         String runId = safeName + "_" + (++this.counter);
-        ScriptRunner runner = new ScriptRunner(this, runId, scriptName, ops, initiator, failFast, maxTicks);
+        ScriptRunner runner = new ScriptRunner(this, runId, scriptName, parsed, initiator, failFast, maxTicks, Map.of());
         this.running.put(runId, runner);
-        ExFakePlayerMod.LOGGER.info("[script] started {} ({} ops)", runId, ops.size());
+        ExFakePlayerMod.LOGGER.info("[script] started {} ({} ops, {} fork branches)",
+                runId, parsed.ops().size(), parsed.branches().size());
         return runner;
+    }
+
+    private String resolveInclude(String fileName) throws ScriptParser.ScriptException {
+        try {
+            return this.readScript(fileName);
+        } catch (IOException e) {
+            throw new ScriptParser.ScriptException("include: " + e.getMessage());
+        }
+    }
+
+    /**
+     * 启动 {@code fork <label> { ... }} 分支：独立的运行实例（自己的 runId / 结果文件 / pc / pending 状态），
+     * 继承父脚本当前变量的副本，并共享同一份 fork 分支表（支持嵌套 fork）。
+     */
+    ScriptRunner startFork(ScriptRunner parent, String label, List<ScriptParser.ScriptOp> branchOps) {
+        String safeLabel = label.replaceAll("[^a-zA-Z0-9_]", "_");
+        String runId = parent.runId() + "~" + safeLabel + "_" + (++this.counter);
+        Map<String, String> vars = new java.util.HashMap<>(parent.variables());
+        ScriptParser.ParsedScript parsed = new ScriptParser.ParsedScript(branchOps, parent.branches());
+        ScriptRunner fork = new ScriptRunner(this, runId, parent.scriptName() + "#" + label, parsed,
+                parent.initiator(), parent.failFast(), parent.maxTicks(), vars);
+        this.running.put(runId, fork);
+        ExFakePlayerMod.LOGGER.info("[script] forked {} ({} ops)", runId, branchOps.size());
+        return fork;
+    }
+
+    /** 在运行中或最近结束（最多 50 个）的脚本里查找 runId。 */
+    @Nullable
+    public ScriptRunner find(String runId) {
+        ScriptRunner runningRunner = this.running.get(runId);
+        if (runningRunner != null) {
+            return runningRunner;
+        }
+        for (ScriptRunner finishedRunner : this.finished) {
+            if (finishedRunner.runId().equals(runId)) {
+                return finishedRunner;
+            }
+        }
+        return null;
     }
 
     public void tick() {

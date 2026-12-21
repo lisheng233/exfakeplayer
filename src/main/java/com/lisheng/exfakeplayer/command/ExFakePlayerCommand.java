@@ -5,10 +5,16 @@ import com.lisheng.exfakeplayer.api.FakeKey;
 import com.lisheng.exfakeplayer.server.FakePlayerController;
 import com.lisheng.exfakeplayer.server.FakePlayerManager;
 import com.lisheng.exfakeplayer.server.action.ActionDispatcher;
+import com.lisheng.exfakeplayer.server.action.SpawnOptions;
+import com.lisheng.exfakeplayer.server.action.WorldTriggers;
+import com.lisheng.exfakeplayer.server.event.EventLog;
 import com.lisheng.exfakeplayer.server.script.ScriptManager;
 import com.lisheng.exfakeplayer.server.script.ScriptParser;
 import com.lisheng.exfakeplayer.server.script.ScriptRunner;
+import com.lisheng.exfakeplayer.server.script.SnapshotStore;
+import com.lisheng.exfakeplayer.server.tick.TickControl;
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.arguments.FloatArgumentType;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
@@ -63,12 +69,69 @@ public final class ExFakePlayerCommand {
                 .executes(ctx -> help(ctx.getSource()))
                 .then(Commands.literal("help").executes(ctx -> help(ctx.getSource())))
                 .then(Commands.literal("list").executes(ExFakePlayerCommand::list))
+                // ---------------- tick 时间控制 / 事件日志 ----------------
+                .then(Commands.literal("tick")
+                        .executes(ctx -> feedback(ctx.getSource(), TickControl.handle(List.of("status"))))
+                        .then(Commands.literal("freeze")
+                                .executes(ctx -> feedback(ctx.getSource(), TickControl.handle(List.of("freeze")))))
+                        .then(Commands.literal("unfreeze")
+                                .executes(ctx -> feedback(ctx.getSource(), TickControl.handle(List.of("unfreeze")))))
+                        .then(Commands.literal("step")
+                                .then(Commands.argument("ticks", IntegerArgumentType.integer(1, 1000000))
+                                        .executes(ctx -> feedback(ctx.getSource(), TickControl.handle(List.of("step",
+                                                Integer.toString(IntegerArgumentType.getInteger(ctx, "ticks"))))))))
+                        .then(Commands.literal("rate")
+                                .then(Commands.argument("tps", FloatArgumentType.floatArg(1.0F, 10000.0F))
+                                        .executes(ctx -> feedback(ctx.getSource(), TickControl.handle(List.of("rate",
+                                                Float.toString(FloatArgumentType.getFloat(ctx, "tps"))))))))
+                        .then(Commands.literal("sprint")
+                                .executes(ctx -> feedback(ctx.getSource(), TickControl.handle(List.of("sprint")))))
+                        .then(Commands.literal("unsprint")
+                                .executes(ctx -> feedback(ctx.getSource(), TickControl.handle(List.of("unsprint")))))
+                        .then(Commands.literal("stop")
+                                .executes(ctx -> feedback(ctx.getSource(), TickControl.handle(List.of("stop")))))
+                        .then(Commands.literal("status")
+                                .executes(ctx -> feedback(ctx.getSource(), TickControl.handle(List.of("status"))))))
+                .then(Commands.literal("events")
+                        .executes(ctx -> events(ctx.getSource(), null, 30))
+                        .then(Commands.literal("clear").executes(ctx -> {
+                            EventLog.get(ctx.getSource().getServer()).clear();
+                            return feedback(ctx.getSource(), ActionResult.success("cleared event log"));
+                        }))
+                        .then(Commands.literal("list")
+                                .executes(ctx -> events(ctx.getSource(), null, 30))
+                                .then(Commands.argument("type", StringArgumentType.word())
+                                        .executes(ctx -> events(ctx.getSource(), StringArgumentType.getString(ctx, "type"), 30))))
+                        .then(Commands.argument("type", StringArgumentType.word())
+                                .executes(ctx -> events(ctx.getSource(), StringArgumentType.getString(ctx, "type"), 30))))
+                // ---------------- trigger / snapshot ----------------
+                .then(Commands.literal("trigger")
+                        .then(Commands.argument("args", StringArgumentType.greedyString())
+                                .suggests((c, b) -> SharedSuggestionProvider.suggest(new String[]{
+                                        "randomtick ~ ~ ~ 1", "tiletick ~ ~ ~ auto 1", "blockevent ~ ~ ~ auto 0 0",
+                                        "update ~ ~ ~ block", "removeentity @e[type=item]"}, b))
+                                .executes(ExFakePlayerCommand::triggerCmd)))
+                .then(Commands.literal("snapshot")
+                        .then(Commands.literal("list").executes(ExFakePlayerCommand::snapshotList))
+                        .then(Commands.literal("clear")
+                                .then(Commands.argument("name", StringArgumentType.word())
+                                        .executes(ExFakePlayerCommand::snapshotClear)))
+                        .then(Commands.literal("save")
+                                .then(Commands.argument("name", StringArgumentType.word())
+                                        .then(Commands.argument("from", BlockPosArgument.blockPos())
+                                                .then(Commands.argument("to", BlockPosArgument.blockPos())
+                                                        .executes(ExFakePlayerCommand::snapshotSave))))))
                 // ---------------- spawn / remove ----------------
                 .then(Commands.literal("spawn")
                         .then(Commands.argument("name", StringArgumentType.word())
-                                .executes(ctx -> spawn(ctx, ctx.getSource().getPosition()))
-                                .then(Commands.argument("pos", Vec3Argument.vec3())
-                                        .executes(ctx -> spawn(ctx, Vec3Argument.getVec3(ctx, "pos"))))))
+                                .executes(ctx -> spawn(ctx, ""))
+                                .then(Commands.argument("options", StringArgumentType.greedyString())
+                                        .suggests((c, b) -> SharedSuggestionProvider.suggest(new String[]{
+                                                "at ~ ~ ~", "facing 0 0", "in creative", "in survival",
+                                                "in minecraft:the_nether"}, b))
+                                        .executes(ctx -> spawn(ctx, StringArgumentType.getString(ctx, "options"))))))
+                .then(Commands.literal("stop")
+                        .then(playerArg().executes(ctx -> runAction(ctx, name(ctx), "stop", false))))
                 .then(Commands.literal("remove")
                         .then(playerArg().executes(ctx -> remove(ctx, name(ctx)))))
                 // ---------------- info ----------------
@@ -186,7 +249,22 @@ public final class ExFakePlayerCommand {
                         .then(Commands.argument("target", StringArgumentType.word()).suggests(FAKE_PLAYERS)
                                 .executes(ctx -> runAction(ctx, name(ctx), "drop", false))
                                 .then(Commands.literal("all")
-                                        .executes(ctx -> runAction(ctx, name(ctx), "drop all", false)))))
+                                        .executes(ctx -> runAction(ctx, name(ctx), "drop all", false)))
+                                .then(Commands.literal("mainhand")
+                                        .executes(ctx -> runAction(ctx, name(ctx), "drop mainhand", false))
+                                        .then(Commands.literal("all")
+                                                .executes(ctx -> runAction(ctx, name(ctx), "drop mainhand all", false))))
+                                .then(Commands.literal("offhand")
+                                        .executes(ctx -> runAction(ctx, name(ctx), "drop offhand", false))
+                                        .then(Commands.literal("all")
+                                                .executes(ctx -> runAction(ctx, name(ctx), "drop offhand all", false))))
+                                .then(Commands.literal("slot")
+                                        .then(Commands.argument("slot", IntegerArgumentType.integer(0, 40))
+                                                .executes(ctx -> runAction(ctx, name(ctx),
+                                                        "drop slot:" + IntegerArgumentType.getInteger(ctx, "slot"), false))
+                                                .then(Commands.literal("all")
+                                                        .executes(ctx -> runAction(ctx, name(ctx),
+                                                                "drop slot:" + IntegerArgumentType.getInteger(ctx, "slot") + " all", false)))))))
                 .then(Commands.literal("swap")
                         .then(playerArg().executes(ctx -> runAction(ctx, name(ctx), "swap", false))))
                 .then(Commands.literal("swing")
@@ -348,6 +426,37 @@ public final class ExFakePlayerCommand {
     // 执行辅助
     // ------------------------------------------------------------------
 
+    private static int triggerCmd(CommandContext<CommandSourceStack> ctx) {
+        List<String> tokens = ScriptParser.tokenize(StringArgumentType.getString(ctx, "args"));
+        return feedback(ctx.getSource(), WorldTriggers.handle(ctx.getSource().getLevel(), tokens));
+    }
+
+    private static int snapshotList(CommandContext<CommandSourceStack> ctx) {
+        var names = SnapshotStore.names(ctx.getSource().getServer());
+        return feedback(ctx.getSource(), ActionResult.success("snapshots: " + (names.isEmpty() ? "(none)" : names)));
+    }
+
+    private static int snapshotClear(CommandContext<CommandSourceStack> ctx) {
+        String snapshotName = StringArgumentType.getString(ctx, "name");
+        boolean removed = SnapshotStore.clear(ctx.getSource().getServer(), snapshotName);
+        return feedback(ctx.getSource(), removed
+                ? ActionResult.success("cleared snapshot '" + snapshotName + "'")
+                : ActionResult.failed("snapshot not found: " + snapshotName));
+    }
+
+    private static int snapshotSave(CommandContext<CommandSourceStack> ctx) throws CommandSyntaxException {
+        CommandSourceStack source = ctx.getSource();
+        String snapshotName = StringArgumentType.getString(ctx, "name");
+        try {
+            BlockPos a = BlockPosArgument.getLoadedBlockPos(ctx, "from");
+            BlockPos b = BlockPosArgument.getLoadedBlockPos(ctx, "to");
+            int volume = SnapshotStore.save(source.getServer(), source.getLevel(), snapshotName, a, b);
+            return feedback(source, ActionResult.success("saved snapshot '" + snapshotName + "' (" + volume + " blocks)"));
+        } catch (IllegalArgumentException e) {
+            return feedback(source, ActionResult.failed(e.getMessage()));
+        }
+    }
+
     private static int feedback(CommandSourceStack source, ActionResult result) {
         if (result.isOk()) {
             source.sendSuccess(() -> Component.literal("[efp] " + result.message()), false);
@@ -357,12 +466,53 @@ public final class ExFakePlayerCommand {
         return 0;
     }
 
-    private static int spawn(CommandContext<CommandSourceStack> ctx, Vec3 pos) {
+    private static int spawn(CommandContext<CommandSourceStack> ctx, String optionsText) {
         CommandSourceStack source = ctx.getSource();
         String name = StringArgumentType.getString(ctx, "name");
-        ActionResult result = FakePlayerManager.get(source.getServer()).spawn(
-                name, source.getLevel(), pos, source.getRotation().y, source.getRotation().x, null);
+        List<String> tokens = ScriptParser.tokenize(optionsText);
+        SpawnOptions options = SpawnOptions.parse(source.getServer(), tokens, source.getPosition());
+        if (options.error != null) {
+            source.sendFailure(Component.literal("[efp] " + options.error));
+            return 0;
+        }
+        var level = options.level != null ? options.level : source.getLevel();
+        Vec3 pos;
+        if (options.pos != null) {
+            pos = options.pos;
+        } else if (level != source.getLevel()) {
+            pos = Vec3.atBottomCenterOf(level.getRespawnData().globalPos().pos());
+        } else {
+            pos = source.getPosition();
+        }
+        float yaw = options.yaw != null ? options.yaw : source.getRotation().y;
+        float pitch = options.pitch != null ? options.pitch : source.getRotation().x;
+        ActionResult result = FakePlayerManager.get(source.getServer()).spawn(name, level, pos, yaw, pitch, null);
+        if (result.isSuccess() && options.gameMode != null) {
+            FakePlayerController controller = FakePlayerManager.get(source.getServer()).get(name);
+            if (controller != null) {
+                ActionResult gm = controller.actions().setGameMode(options.gameMode.getName());
+                result = gm.isOk()
+                        ? ActionResult.success(result.message() + " gamemode=" + options.gameMode.getName(), result.data())
+                        : ActionResult.success(result.message() + " (gamemode not applied: " + gm.message() + ")", result.data());
+            }
+        }
         return feedback(source, result);
+    }
+
+    private static int events(CommandSourceStack source, @Nullable String type, int limit) {
+        EventLog log = EventLog.get(source.getServer());
+        if (type == null) {
+            var counts = log.countsSnapshot();
+            source.sendSuccess(() -> Component.literal("[efp] events total=" + log.total()
+                    + (counts.isEmpty() ? " (use /efp events <type> or clearevents in scripts)" : " " + counts)), false);
+        } else {
+            source.sendSuccess(() -> Component.literal("[efp] event " + type + " count=" + log.count(type)), false);
+        }
+        for (EventLog.Entry entry : log.recent(type == null ? "*" : type, null, limit)) {
+            source.sendSuccess(() -> Component.literal(" - [" + entry.tick() + "] " + entry.type()
+                    + ": " + entry.summary()), false);
+        }
+        return 1;
     }
 
     private static int remove(CommandContext<CommandSourceStack> ctx, String target) {
@@ -494,15 +644,20 @@ public final class ExFakePlayerCommand {
 
     private static int help(CommandSourceStack source) {
         String[] lines = {
-                "/efp spawn <name> [pos]          生成真实假玩家（默认在命令执行者位置）",
+                "/efp spawn <name> [at x y z] [facing yaw pitch] [in <gamemode|dimension>]  生成真实假玩家",
                 "/efp remove <name>               移除假玩家（保存数据并退出）",
-                "/efp list | info <name> | pos <name>",
+                "/efp list | info <name> | pos <name> | menu <name>",
+                "/efp tick [freeze|unfreeze|step <n>|rate <tps>|sprint|unsprint|stop|status]  时间控制（1.20.1 混入实现）",
+                "/efp events [list|clear|<type>]  服务端事件日志（join/leave/hurt/death/block_break/block_place/use_block/pickup/chat/advancement/trade...）",
                 "/efp key <name> <tap|press|hold|down|up> <key> [times] [interval]",
+                "/efp key <name> <key> <once|continuous|interval <ticks>>   ActionPack 风格持续/周期动作（如 key name attack continuous / key name use interval 5）",
+                "/efp stop <name>                 停止全部持续动作、按键、挖掘与物品使用",
                 "/efp look <name> <yaw> <pitch> | lookat <name> <x y z> | move <name> <x y z>",
                 "/efp mine <name> [pos]           完整破坏流程（按住-进度-破坏-STOP）",
                 "/efp use <name> [holdTicks] | useon <name> <pos> [face] | attack/interact <name> [entity]",
                 "/efp interactat <name> [entity] [rx ry rz]  带精确命中点的右键（马/羊角兽装备、盔甲架、船）",
-                "/efp slot|drop|swap|swing <name> ...",
+                "/efp slot|drop|swap|swing <name> ...   drop 支持 [mainhand|offhand|slot:<0-40>] [all]",
+                "/efp jump <name> | run <name> wakeup | run <name> packets clear|status",
                 "/efp openmenu <name> <inventory|crafting> | openblock <name> <pos>",
                 "/efp recipe <name> <id> [shift] | click <name> <slot|find:item|-999> [mode] | find <name> <item> | close <name>",
                 "/efp drag <name> <slots e.g. 1-9> [left|right|middle]  GUI 拖拽分配",
@@ -518,8 +673,9 @@ public final class ExFakePlayerCommand {
                 "/efp 故障注入：random seed <n>|next <d> | net delay|reorder|clear|status | disconnect|reconnect",
                 "/efp 扩展 SPI：ExFakePlayerTestPlugin（ExFakePlayerTestPluginEvent.registerListener(...) 或 ServiceLoader）",
                 "/efp script run <file> [continue] [--json] | list | status | stop <runId>",
-                "/efp script 观测：capture <var> e:<selector> health|effect:<id> | block <pos> <nbtPath> | container <pos> <slot>",
-                "/efp script 断言：assert entity <selector> health|effect|exists ... | assert blocknbt <pos> <path> <op> <value> | assert container <pos> <slot> <item>",
+                "/efp script 控制流：if/elif/else、while、loop（运行时）、break/continue、include、fork <label>/join <label>、wait <n> fast、tick ...、clearevents",
+                "/efp script 观测：capture <var> e:<selector> health|effect:<id> | block <pos> <nbtPath> | container <pos> <slot> | event <type> count|last",
+                "/efp script 断言：assert event <type> [count <op> <n>] [contains <text>]；bot assert title|subtitle|actionbar|sound|particle|packet ...",
                 "/efp selftest                     内置自动化验收脚本",
                 "客户端命令：/efpclient render views <player> [size] [views] | render obj <player> | render list"
         };

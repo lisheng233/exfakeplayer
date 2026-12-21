@@ -1,0 +1,114 @@
+# 事件日志 + 包级断言回归（26.3 Fabric）：title/subtitle/actionbar/sound/bossbar/screen/game_event/pickup/chat/join/leave + 维度/朝向 spawn
+despawn e_bot
+spawn e_bot
+server fill 161 74 161 174 74 174 minecraft:stone
+server fill 161 75 161 174 80 174 minecraft:air
+server gamemode creative e_bot
+wait 20
+# 玩家数据会跨重登持久化：先清空整背包，保证脚本可重复运行
+loop 41 as __ci {
+    calc __cs ${__ci} + 5
+    e_bot creativeset ${__cs} minecraft:air
+}
+e_bot slot 0
+# 清掉上次运行可能残留的方块/掉落物/血条，保证脚本可重复运行
+e_bot cleanup blocks 164 75 163 164 76 167
+e_bot cleanup entities type:minecraft:item
+server bossbar remove test:bar
+e_bot move 164.5 75 164.5
+wait 5
+# --- 标题 / 副标题 / 动作栏（语义化包记录 + 断言 + capture） ---
+e_bot packets clear
+server title e_bot title {"text":"Victory!"}
+server title e_bot subtitle {"text":"Well Done"}
+server title e_bot actionbar {"text":"Hello Action"}
+wait 3
+e_bot assert title Victory!
+e_bot assert subtitle Well Done
+e_bot assert actionbar Hello Action
+capture ttl e_bot title
+assert var ttl Victory!
+capture p1 e_bot pkt:ClientboundSetTitleTextPacket
+assert var p1 >= 1
+log title packets ok
+# --- 声音 ---
+server execute as e_bot at @s run playsound minecraft:ui.button.click master @s
+wait 3
+e_bot assert sound ui.button.click count >= 1
+capture ls e_bot lastsound
+log last sound=${ls}
+# --- BOSS 条 ---
+server bossbar add test:bar {"text":"Dragon HP"}
+server bossbar set test:bar players e_bot
+wait 3
+e_bot assert bossbar Dragon
+capture bb e_bot bossbar
+log bossbar=${bb}
+server bossbar remove test:bar
+# --- 界面打开 ---
+server setblock 164 75 165 minecraft:chest
+wait 2
+e_bot lookat 164.5 75.5 165.5
+e_bot openblock 164 75 165
+wait 3
+e_bot assert screen generic_9x3
+capture sc e_bot screen
+log screen ok
+e_bot close
+# --- game_event 包：服务器改游戏模式 ---
+e_bot packets clear
+server gamemode survival e_bot
+wait 3
+e_bot assert packet ClientboundGameEventPacket count >= 1
+capture gm e_bot gamemode
+assert var gm survival
+server gamemode creative e_bot
+log game_event ok
+# --- 事件：物品拾取 ---
+clearevents
+server summon minecraft:item 164.5 75 164.5 {Item:{id:"minecraft:emerald",count:1},PickupDelay:0s}
+waituntil event pickup count >= 1 timeout 60
+assert event pickup count >= 1 contains emerald
+capture pk event pickup last
+log pickup=${pk}
+capture pkc event pickup count
+assert var pkc >= 1
+# --- 事件：聊天 ---
+clearevents
+e_bot chat hello event world
+wait 3
+assert event chat count >= 1 contains hello event world
+# --- 事件：进服 / 离服 ---
+clearevents
+spawn j_bot at 163 75 163
+wait 3
+assert event join count >= 1 contains j_bot
+despawn j_bot
+wait 3
+assert event leave count >= 1 contains j_bot
+log join/leave ok
+# --- 事件：block_place（先把手中的绿宝石丢掉，确保主手是圆石，再点在石头顶面） ---
+e_bot drop all
+wait 2
+clearevents
+e_bot creativegive minecraft:cobblestone 2
+wait 2
+server setblock 164 75 165 minecraft:stone
+wait 2
+e_bot lookat 164.5 75.5 165.5
+e_bot useon 164 75 165 up
+wait 3
+assert event block_place count >= 1 contains minecraft:cobblestone
+assert block 164 76 165 minecraft:cobblestone
+log block_place ok
+# --- spawn 选项：维度 + 朝向 + 游戏模式 ---
+spawn n_bot at 0 100 0 in the_nether in creative facing 90 0
+wait 5
+capture ndim n_bot dimension
+assert var ndim minecraft:the_nether
+capture ngm n_bot gamemode
+assert var ngm creative
+log spawn options ok
+despawn n_bot
+despawn e_bot
+log events_packets done

@@ -1,19 +1,30 @@
 package com.lisheng.exfakeplayer.server;
 
 import io.netty.channel.embedded.EmbeddedChannel;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.Connection;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.common.ClientboundDisconnectPacket;
+import net.minecraft.network.protocol.game.ClientboundBossEventPacket;
 import net.minecraft.network.protocol.game.ClientboundBundlePacket;
+import net.minecraft.network.protocol.game.ClientboundClearTitlesPacket;
 import net.minecraft.network.protocol.game.ClientboundDisguisedChatPacket;
+import net.minecraft.network.protocol.game.ClientboundGameEventPacket;
+import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
 import net.minecraft.network.protocol.game.ClientboundOpenScreenPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerChatPacket;
 import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
+import net.minecraft.network.protocol.game.ClientboundSetActionBarTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetHeldSlotPacket;
+import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSoundPacket;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.network.protocol.game.ServerboundAcceptTeleportationPacket;
 import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.BossEvent;
 
 import org.jspecify.annotations.Nullable;
 import java.util.ArrayDeque;
@@ -35,10 +46,15 @@ public final class SimulatedClient {
     public record ChatEntry(long tick, String text, boolean overlay) {
     }
 
+    /** 语义化客户端包记录（title/subtitle/actionbar/sound/particle/screen/bossbar/game_event）。 */
+    public record PacketNote(long tick, String type, String summary) {
+    }
+
     private record Delayed(Packet<?> packet, long dueTick) {
     }
 
     private static final int MAX_LOG = 500;
+    private static final int MAX_NOTES = 256;
 
     /**
      * {@link Connection} 里那个 Netty {@code Channel} 字段。
@@ -51,7 +67,10 @@ public final class SimulatedClient {
     private static java.lang.reflect.Field findChannelField() {
         try {
             java.lang.reflect.Field field = Connection.class.getDeclaredField("channel");
-            field.setAccessible(true);
+            try {
+                field.setAccessible(true);
+            } catch (Throwable ignored) {
+            }
             return field;
         } catch (Throwable ignored) {
             // 按名字找不到：走类型兜底
@@ -87,6 +106,11 @@ public final class SimulatedClient {
      * 用来回答「某个包到底发了多少次」这类问题（避免被实体同步/区块/时间等基线流量淹没）。
      */
     private final Map<String, Integer> packetTypeCounts = new LinkedHashMap<>();
+    private final ArrayDeque<PacketNote> packetNotes = new ArrayDeque<>();
+    private final Map<java.util.UUID, String> bossBars = new LinkedHashMap<>();
+    private String latestTitle = "";
+    private String latestSubtitle = "";
+    private String latestActionbar = "";
     private int ackedTeleports;
     private boolean playerLoadedSent;
     // 测试专用网络故障注入：客户端包延迟/抖动/乱序
@@ -254,14 +278,164 @@ public final class SimulatedClient {
             this.disconnected = true;
             this.disconnectReason = disconnect.reason().getString();
         } else if (packet instanceof ClientboundOpenScreenPacket openScreen) {
-            this.currentScreen = openScreen.getType().toString();
-            this.recentScreens.add(this.currentScreen);
+            String screen = screenId(openScreen);
+            this.currentScreen = screen;
+            this.recentScreens.add(screen);
             if (this.recentScreens.size() > 32) {
                 this.recentScreens.remove(0);
             }
+            note("screen", screen + " " + openScreen.getTitle().getString());
         } else if (packet instanceof ClientboundSetHeldSlotPacket carried) {
             this.selectedSlot = carried.slot();
+        } else if (packet instanceof ClientboundSetTitleTextPacket title) {
+            this.latestTitle = title.text().getString();
+            note("title", this.latestTitle);
+        } else if (packet instanceof ClientboundSetSubtitleTextPacket subtitle) {
+            this.latestSubtitle = subtitle.text().getString();
+            note("subtitle", this.latestSubtitle);
+        } else if (packet instanceof ClientboundSetActionBarTextPacket actionBar) {
+            this.latestActionbar = actionBar.text().getString();
+            note("actionbar", this.latestActionbar);
+        } else if (packet instanceof ClientboundClearTitlesPacket) {
+            this.latestTitle = "";
+            this.latestSubtitle = "";
+            note("title_clear", "");
+        } else if (packet instanceof ClientboundSoundPacket sound) {
+            String id = sound.getSound().unwrapKey().map(key -> key.identifier().toString())
+                    .orElseGet(() -> sound.getSound().value().location().toString());
+            note("sound", id);
+        } else if (packet instanceof ClientboundLevelParticlesPacket particles) {
+            var key = BuiltInRegistries.PARTICLE_TYPE.getKey(particles.particle().getType());
+            note("particle", key == null ? "unknown" : key.toString());
+        } else if (packet instanceof ClientboundBossEventPacket boss) {
+            handleBossEvent(boss);
+        } else if (packet instanceof ClientboundGameEventPacket gameEvent) {
+            note("game_event", gameEventName(gameEvent.getEvent()) + " " + gameEvent.getParam());
         }
+    }
+
+    private static String screenId(ClientboundOpenScreenPacket packet) {
+        var key = BuiltInRegistries.MENU.getKey(packet.getType());
+        return key == null ? packet.getType().toString() : key.toString();
+    }
+
+    private static String gameEventName(ClientboundGameEventPacket.Type type) {
+        if (type == ClientboundGameEventPacket.CHANGE_GAME_MODE) {
+            return "change_game_mode";
+        }
+        if (type == ClientboundGameEventPacket.WIN_GAME) {
+            return "win_game";
+        }
+        if (type == ClientboundGameEventPacket.START_RAINING) {
+            return "start_raining";
+        }
+        if (type == ClientboundGameEventPacket.STOP_RAINING) {
+            return "stop_raining";
+        }
+        if (type == ClientboundGameEventPacket.NO_RESPAWN_BLOCK_AVAILABLE) {
+            return "no_respawn_block";
+        }
+        if (type == ClientboundGameEventPacket.IMMEDIATE_RESPAWN) {
+            return "immediate_respawn";
+        }
+        return String.valueOf(type);
+    }
+
+    private void handleBossEvent(ClientboundBossEventPacket packet) {
+        packet.dispatch(new ClientboundBossEventPacket.Handler() {
+            @Override
+            public void add(java.util.UUID id, Component name, float progress, BossEvent.BossBarColor color,
+                            BossEvent.BossBarOverlay overlay, boolean darken, boolean music, boolean fog) {
+                bossBars.put(id, name.getString());
+                note("bossbar", "add " + name.getString());
+            }
+
+            @Override
+            public void remove(java.util.UUID id) {
+                String name = bossBars.remove(id);
+                note("bossbar", "remove " + (name == null ? id : name));
+            }
+
+            @Override
+            public void updateName(java.util.UUID id, Component name) {
+                bossBars.put(id, name.getString());
+                note("bossbar", "name " + name.getString());
+            }
+
+            @Override
+            public void updateProgress(java.util.UUID id, float progress) {
+                String name = bossBars.getOrDefault(id, id.toString());
+                note("bossbar", "progress " + name + " " + progress);
+            }
+        });
+    }
+
+    private void note(String type, String summary) {
+        this.packetNotes.addLast(new PacketNote(this.tickCounter, type, summary));
+        while (this.packetNotes.size() > MAX_NOTES) {
+            this.packetNotes.removeFirst();
+        }
+    }
+
+    /** 语义化包记录（最近 {@value #MAX_NOTES} 条，按时间顺序）。 */
+    public List<PacketNote> packetNotes() {
+        return new ArrayList<>(this.packetNotes);
+    }
+
+    /** 统计语义类型（title/sound/...）+ summary 包含文本（忽略大小写）的条数；text 为空则只按类型统计。 */
+    public int countNotes(String type, @Nullable String text) {
+        String needle = text == null ? null : text.toLowerCase(java.util.Locale.ROOT);
+        int n = 0;
+        for (PacketNote entry : this.packetNotes) {
+            if (!entry.type().equals(type)) {
+                continue;
+            }
+            if (needle == null || entry.summary().toLowerCase(java.util.Locale.ROOT).contains(needle)) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /** 指定语义类型最近一条记录（可带包含过滤），没有则返回 null。 */
+    @Nullable
+    public String lastNote(String type, @Nullable String text) {
+        String needle = text == null ? null : text.toLowerCase(java.util.Locale.ROOT);
+        String found = null;
+        for (PacketNote entry : this.packetNotes) {
+            if (entry.type().equals(type)
+                    && (needle == null || entry.summary().toLowerCase(java.util.Locale.ROOT).contains(needle))) {
+                found = entry.summary();
+            }
+        }
+        return found;
+    }
+
+    public String latestTitle() {
+        return latestTitle;
+    }
+
+    public String latestSubtitle() {
+        return latestSubtitle;
+    }
+
+    public String latestActionbar() {
+        return latestActionbar;
+    }
+
+    public Map<java.util.UUID, String> bossBars() {
+        return new LinkedHashMap<>(this.bossBars);
+    }
+
+    /** 清空包计数、语义记录、标题/头衔/动作栏/BOSS 条缓存（聊天与界面状态保留）。 */
+    public void clearPacketLog() {
+        this.packetTypeCounts.clear();
+        this.packetNotes.clear();
+        this.bossBars.clear();
+        this.latestTitle = "";
+        this.latestSubtitle = "";
+        this.latestActionbar = "";
+        this.receivedPackets = 0;
     }
 
     private void pushChat(ChatEntry entry) {

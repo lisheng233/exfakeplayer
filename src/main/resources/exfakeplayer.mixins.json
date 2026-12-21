@@ -1,0 +1,17 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.lisheng.exfakeplayer.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "mixins": [
+    "MinecraftServerTickMixin",
+    "PlayerAdvancementsMixin",
+    "ItemEntityPickupMixin",
+    "ServerPlayerContainerMixin",
+    "BlockItemPlaceMixin",
+    "MerchantResultSlotMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

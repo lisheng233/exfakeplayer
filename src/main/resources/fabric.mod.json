@@ -11,6 +11,9 @@
     "main": ["com.lisheng.exfakeplayer.ExFakePlayerMod"],
     "client": ["com.lisheng.exfakeplayer.client.ExFakePlayerClient"]
   },
+  "mixins": [
+    "exfakeplayer.mixins.json"
+  ],
   "depends": {
     "fabricloader": ">=0.19.5",
     "minecraft": "~26.3",
